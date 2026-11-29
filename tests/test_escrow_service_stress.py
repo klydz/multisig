@@ -34,6 +34,7 @@ from multisig_escrow.evm import (
     EvmReleaseParams,
     NativeAsset,
     SafeAccount,
+    SafeDeployment,
     SafeFundingEvidence,
     SafeVersion,
 )
@@ -318,7 +319,23 @@ def test_maximum_evm_signer_set_is_accepted() -> None:
         EvmAddress.parse(key.public_key.to_checksum_address())
         for key in owner_keys
     )
-    safe = SafeAccount(owners[0], 1, owners, 2, SafeVersion.V1_4_1)
+    salt = b"\x45" * 32
+    deployment = SafeDeployment(
+        1,
+        owners[0],
+        owners[1],
+        b"\x01\x02",
+        owners[2],
+        SafeVersion.V1_4_1,
+    )
+    safe = SafeAccount(
+        deployment.predict_address(owners, 2, salt),
+        1,
+        owners,
+        2,
+        SafeVersion.V1_4_1,
+        deployment,
+    )
     signers = tuple(
         Signer(
             SignerId(f"s{i}"),
@@ -341,6 +358,7 @@ def test_maximum_evm_signer_set_is_accepted() -> None:
         settlement_deadline=clock.now() + timedelta(days=30),
         confirmation_policy=ConfirmationPolicy(1, 1),
         fee_policy=FeePolicy(0, 0),
+        deployment_salt=salt,
         release_policy=QuorumPolicy(2, tuple(s.signer_id for s in signers)),
         refund_policy=QuorumPolicy(2, tuple(s.signer_id for s in signers)),
         now=clock.now(),
@@ -422,16 +440,10 @@ def test_monero_terms_canonical_random_mappings_never_crash(data: dict[str, obje
 
 
 def test_rapid_fund_propose_abandon_cycles() -> None:
-    clock, _wallet, source, _store, _target, evidence, utxo = btc.setup()
-    service = EscrowService(clock=clock)
+    service = EscrowService(clock=btc.ManualClock())
     for _ in range(10):
-        terms = replace(
-            source.terms,
-            escrow_id=EscrowId.generate(),
-            funding_deadline=clock.now() + timedelta(days=1),
-            settlement_deadline=clock.now() + timedelta(days=30),
-        )
-        escrow_id = service.create_bitcoin(terms)
+        _clock, _wallet, source, _store, _target, evidence, utxo = btc.setup()
+        escrow_id = service.create_bitcoin(source.terms)
         service.fund_bitcoin(escrow_id, evidence)
         service.propose_release_bitcoin(
             escrow_id,

@@ -9,7 +9,7 @@ description = "Offline multisig escrow for Bitcoin, EVM, and Monero"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { file = "LICENSE" }
-authors = [{ name = "multisig contributors" }]
+authors = [{ name = "Ivan Klydz" }]
 keywords = ["escrow", "multisig", "bitcoin", "ethereum", "monero"]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -22,6 +22,13 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = []
+
+[project.urls]
+Homepage = "https://multisig.zip/"
+Documentation = "https://multisig.zip/"
+Repository = "https://github.com/klydz/multisig"
+Issues = "https://github.com/klydz/multisig/issues"
+Changelog = "https://github.com/klydz/multisig/releases"
 
 [project.optional-dependencies]
 bitcoin = [
@@ -65,9 +72,6 @@ exclude = [
   "tools",
   "examples",
   "docs*.md",
-  "AUDIT*.md",
-  "EXTERNAL_AUDIT_BRIEF.md",
-  "STRESS_TEST_REPORT.md",
   "**/target",
   "**/__pycache__",
   "**/*.pyc",
@@ -98,9 +102,6 @@ exclude = [
   "tools",
   "examples",
   "docs*.md",
-  "AUDIT*.md",
-  "EXTERNAL_AUDIT_BRIEF.md",
-  "STRESS_TEST_REPORT.md",
   "**/__pycache__",
   "**/*.pyc",
   "**/target",

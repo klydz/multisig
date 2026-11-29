@@ -284,6 +284,9 @@ class MoneroEscrow:
         Critical.
         """
 
+        now = require_seconds(self._clock.now(), "now")
+        if abs((context.now - now).total_seconds()) > 300:
+            raise FreshnessError("context clock")
         self._adapter.verify_funding(
             self._monero_terms,
             evidence,

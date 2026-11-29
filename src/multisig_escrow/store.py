@@ -27,6 +27,15 @@ class Store(Protocol):
 
     def save(self, record: EscrowRecord, expected_revision: int) -> None: ...
 
+    def save_payload(
+        self,
+        escrow_id: EscrowId,
+        signature_hash: bytes,
+        payload: object,
+    ) -> None: ...
+
+    def load_payload(self, escrow_id: EscrowId, signature_hash: bytes) -> object: ...
+
 
 class MemoryStore:
     def __init__(self) -> None:

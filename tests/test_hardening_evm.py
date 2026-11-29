@@ -34,6 +34,7 @@ from multisig_escrow.evm import (
     NativeAsset,
     SafeAccount,
     SafeApproval,
+    SafeDeployment,
     SafeFundingEvidence,
     SafeTx,
     SafeVersion,
@@ -77,7 +78,24 @@ def make_escrow(count: int, *, threshold: int | None = None):
     owners = tuple(
         EvmAddress.parse(key.public_key.to_checksum_address()) for key in private
     )
-    safe = SafeAccount(owners[0], 1, owners, threshold or count, SafeVersion.V1_4_1)
+    salt = b"\x43" * 32
+    deployment = SafeDeployment(
+        1,
+        evm.ADDRESSES[0],
+        evm.ADDRESSES[1],
+        b"\x01\x02",
+        evm.ADDRESSES[2],
+        SafeVersion.V1_4_1,
+    )
+    threshold_value = threshold or count
+    safe = SafeAccount(
+        deployment.predict_address(owners, threshold_value, salt),
+        1,
+        owners,
+        threshold_value,
+        SafeVersion.V1_4_1,
+        deployment,
+    )
     roles = [Role.BUYER, Role.SELLER] + [Role.SELLER] * (count - 2)
     ids = [SignerId(f"s{index}") for index in range(count)]
     terms = EscrowTerms.create(
@@ -96,6 +114,7 @@ def make_escrow(count: int, *, threshold: int | None = None):
         settlement_deadline=clock.now() + timedelta(days=30),
         confirmation_policy=ConfirmationPolicy(1, 1),
         fee_policy=FeePolicy(0, 0),
+        deployment_salt=salt,
         now=clock.now(),
     )
     store = MemoryStore()
@@ -257,3 +276,11 @@ def test_calldata_parser_is_total(raw: bytes) -> None:
         verify_safe_transfer(fuzz_plan(), raw)
     except (VerificationError, SignatureError):
         pass
+
+
+def test_rlp_decoder_has_a_depth_limit() -> None:
+    from multisig_escrow.evm.verify import _rlp_item
+
+    raw = b"\xc1" * 100 + b"\xc0"
+    with pytest.raises(VerificationError):
+        _rlp_item(raw, 0)

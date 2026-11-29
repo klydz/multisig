@@ -25,7 +25,7 @@ except ImportError as exc:
 _CURVE_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 _HALF_N = _CURVE_N // 2
 _SIGHASH_ALL = 1
-_NON_RBF = 0xFFFFFFFE
+_RBF = 0xFFFFFFFD
 _MAX_SIG = 72
 _DUST_RELAY_RATE = 3
 _WITNESS_SPEND_SIZE = 67
@@ -239,7 +239,12 @@ def expected_outputs(plan: BitcoinSettlementPlan) -> tuple[tuple[int, bytes, str
         raise VerificationError("change")
     outputs: list[tuple[int, bytes, str]] = [(plan.amount, plan.payout.script_pubkey, "payout")]
     if change:
-        outputs.append((change, reconstruct_script_pubkey(plan.policy), "change"))
+        change_script = (
+            reconstruct_script_pubkey(plan.policy)
+            if plan.change_payout is None
+            else plan.change_payout.script_pubkey
+        )
+        outputs.append((change, change_script, "change"))
     return tuple(outputs)
 
 
@@ -405,7 +410,7 @@ def _check_timelock_maturity(plan: BitcoinSettlementPlan) -> None:
 def _expected_sequence(plan: BitcoinSettlementPlan) -> int:
     if plan.path is SettlementPath.TIMELOCK:
         return _timelock_sequence(plan.policy)
-    return _NON_RBF
+    return _RBF
 
 
 def _signature_requirements(plan: BitcoinSettlementPlan) -> tuple[set[bytes], int]:

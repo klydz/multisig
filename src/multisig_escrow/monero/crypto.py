@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import subprocess
@@ -20,6 +22,7 @@ from .funding import MoneroRingContext
 from .settlement import MoneroOutputBinding, MoneroSignedTxSet
 
 _VERIFIER_ENV = "MONERO_OXIDE_VERIFY_BIN"
+_VERIFIER_HASH_ENV = "MONERO_OXIDE_VERIFY_SHA256"
 _BACKEND_ID = "monero-oxide"
 _BACKEND_VERSION = "0.1.0"
 _MAX_OUTPUT = 1024 * 1024
@@ -101,15 +104,45 @@ class MoneroOxideVerifier:
     backend_id = _BACKEND_ID
     backend_version = _BACKEND_VERSION
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        expected_sha256: str | bytes | None = None,
+    ) -> None:
         self._path = Path(path)
+        self._expected_sha256 = self._normalize_hash(expected_sha256)
+
+    @staticmethod
+    def _normalize_hash(value: str | bytes | None) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, bytes):
+            if len(value) != 32:
+                raise DependencyError("monero verifier hash")
+            return value.hex()
+        if type(value) is not str or len(value) != 64:
+            raise DependencyError("monero verifier hash")
+        try:
+            bytes.fromhex(value)
+        except ValueError as exc:
+            raise DependencyError("monero verifier hash") from exc
+        return value.lower()
 
     @classmethod
     def from_env(cls) -> MoneroOxideVerifier:
         path = os.environ.get(_VERIFIER_ENV)
         if not path:
             raise DependencyError("monero verifier")
-        return cls(path)
+        return cls(path, os.environ.get(_VERIFIER_HASH_ENV))
+
+    def _check_binary(self) -> None:
+        if not self._path.is_file():
+            raise DependencyError("monero verifier")
+        if self._expected_sha256 is None:
+            return
+        digest = hashlib.sha256(self._path.read_bytes()).hexdigest()
+        if not hmac.compare_digest(digest, self._expected_sha256):
+            raise DependencyError("monero verifier hash")
 
     def verify(
         self,
@@ -124,8 +157,7 @@ class MoneroOxideVerifier:
             raise VerificationError("ring commitments")
         if len(ring.ring_members) != len(ring.ring_commitments):
             raise VerificationError("ring shape")
-        if not self._path.is_file():
-            raise DependencyError("monero verifier")
+        self._check_binary()
         payload = {
             "raw": signed.raw.hex(),
             "rings": [

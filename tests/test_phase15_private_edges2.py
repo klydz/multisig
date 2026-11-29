@@ -117,9 +117,21 @@ def test_evm_canonical_erc20_and_deployment() -> None:
         evm.ADDRESSES[2],
         SafeVersion.V1_4_1,
     )
-    safe = SafeAccount(evm.ADDRESSES[0], 1, owners, 2, SafeVersion.V1_4_1, deployment)
+    salt = b"\x44" * 32
+    safe = SafeAccount(
+        deployment.predict_address(owners, 2, salt),
+        1,
+        owners,
+        2,
+        SafeVersion.V1_4_1,
+        deployment,
+    )
     assert safe.to_canonical()["deployment"] is not None
-    terms = evm.terms(asset=Erc20Asset(1, evm.TOKEN, "USDC", 6), safe=safe)
+    terms = evm.terms(
+        asset=Erc20Asset(1, evm.TOKEN, "USDC", 6),
+        safe=safe,
+        salt=salt,
+    )
     adapter = EvmAdapter()
     loaded = adapter.terms_from_canonical(strict_loads(canonical_json(terms.to_canonical())))
     assert loaded == terms

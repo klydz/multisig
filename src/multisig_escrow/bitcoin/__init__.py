@@ -42,7 +42,7 @@ from .funding import (
     BtcUtxo,
     validate_funding,
 )
-from .keys import BitcoinChain, BitcoinNetwork, BtcSigner, network_data
+from .keys import BitcoinChain, BitcoinNetwork, BtcSigner, escrow_derivation_index, network_data
 from .params import BtcRefundParams, BtcReleaseParams, PsbtApproval, PsbtSigner
 from .policy import BitcoinPolicy
 from .psbt import BitcoinSettlementPlan, build_settlement_psbt
@@ -76,6 +76,7 @@ __all__ = [
     "BtcRefundParams",
     "BtcReleaseParams",
     "BtcSigner",
+    "escrow_derivation_index",
     "BtcUtxo",
     "CsvDelay",
     "CsvUnit",

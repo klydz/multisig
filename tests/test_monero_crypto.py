@@ -703,3 +703,20 @@ def test_monero_refund_module_type_errors() -> None:
         verify_refund_acknowledgement(ack, object(), context)  # type: ignore[arg-type]
     with pytest.raises(ValidationError):
         verify_refund_acknowledgement(ack, MoneroApprovalKey(b"\x06" * 32), object())  # type: ignore[arg-type]
+
+
+def test_monero_verifier_binary_hash(tmp_path: Path) -> None:
+    import hashlib
+
+    binary = tmp_path / "verifier"
+    binary.write_bytes(b"verifier")
+    wrong = MoneroOxideVerifier(binary, expected_sha256="00" * 32)
+    with pytest.raises(DependencyError):
+        wrong._check_binary()
+    right = MoneroOxideVerifier(
+        binary,
+        expected_sha256=hashlib.sha256(b"verifier").hexdigest(),
+    )
+    right._check_binary()
+    with pytest.raises(DependencyError):
+        MoneroOxideVerifier(binary, expected_sha256=b"short")

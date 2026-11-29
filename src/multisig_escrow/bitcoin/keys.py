@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, cast
 
 from ..core.capabilities import ChainFamily
 from ..core.errors import DependencyError, NetworkMismatchError, ValidationError
-from ..core.ids import SignerId
+from ..core.ids import EscrowId, SignerId
 from ..core.validation import require_bytes, require_str
 
 try:
@@ -17,6 +18,20 @@ except ImportError as exc:
 
 _HARDENED = 1 << 31
 _MAX_DEPTH = 255
+_ESCROW_INDEX_DOMAIN = b"multisig.bitcoin.escrow-index.v1"
+
+
+def escrow_derivation_index(escrow_id: EscrowId) -> int:
+    """Return the deterministic non-hardened child index for an escrow.
+
+    The index is mixed into every signer derivation path so that two escrows
+    with identical signer keys do not share a funding address.
+    """
+
+    if not isinstance(escrow_id, EscrowId):
+        raise ValidationError("escrow id")
+    digest = hashlib.sha256(_ESCROW_INDEX_DOMAIN + escrow_id.value).digest()
+    return int.from_bytes(digest[:4], "big") & 0x7FFFFFFF
 
 
 class BitcoinNetwork(StrEnum):
@@ -205,5 +220,6 @@ __all__ = [
     "BitcoinChain",
     "BitcoinNetwork",
     "BtcSigner",
+    "escrow_derivation_index",
     "network_data",
 ]

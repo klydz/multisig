@@ -48,6 +48,7 @@ from .fsm import (
     Proposal,
     ProposeRefund,
     ProposeRelease,
+    ResetProposal,
     SettlementAction,
     SettlementPath,
     Status,
@@ -865,6 +866,7 @@ def _bitcoin_payload_from_canonical(value: object) -> Any:
             "amount",
             "fee",
             "change",
+            "change_payout",
             "utxos",
             "tx",
             "psbt",
@@ -918,6 +920,20 @@ def _bitcoin_payload_from_canonical(value: object) -> Any:
         raw = _state_map(data["maturity"], {"confirmations"}, "maturity")
         maturity = TimelockMaturity(_state_int(raw["confirmations"], "maturity"))
     fee_policy = None if data["fee_policy"] is None else _bitcoin_fee(data["fee_policy"])
+    change_payout = None
+    if data["change_payout"] is not None:
+        raw_change = _state_map(
+            data["change_payout"],
+            {"address", "network", "script_pubkey"},
+            "change payout",
+        )
+        change_payout = BtcPayout(
+            _state_str(raw_change["address"], "change address"),
+            __import__("multisig_escrow.bitcoin", fromlist=["BitcoinNetwork"]).BitcoinNetwork(
+                _state_str(raw_change["network"], "change network")
+            ),
+            _state_bytes(raw_change["script_pubkey"], "change script"),
+        )
     raw_required = data["required_approvers"]
     if raw_required is None:
         required_approvers = None
@@ -944,6 +960,7 @@ def _bitcoin_payload_from_canonical(value: object) -> Any:
         approver_threshold=None
         if data["approver_threshold"] is None
         else _state_int(data["approver_threshold"], "approver threshold", 1),
+        change_payout=change_payout,
     )
 
 
@@ -1329,6 +1346,10 @@ class Escrow:
 
         if self._adapter.capabilities.requires_fresh_context and context is None:
             raise FreshnessError("context required")
+        if context is not None:
+            now = require_seconds(self._clock.now(), "now")
+            if abs((context.now - now).total_seconds()) > 300:
+                raise FreshnessError("context clock")
         proof = (
             self._adapter.verify_funding(self._record.terms, evidence)
             if context is None
@@ -1468,6 +1489,15 @@ class Escrow:
 
     def abandon(self, actor: SignerId) -> EscrowRecord:
         return self._apply(Abandon(actor))
+
+    def reset(self, actor: SignerId, reason_hash: bytes) -> EscrowRecord:
+        """Clear a ready or broadcast proposal and return to its origin state.
+
+        For a broadcast proposal this is only allowed after the settlement
+        deadline. The caller is asserting that the broadcast did not settle.
+        """
+
+        return self._apply(ResetProposal(actor, reason_hash))
 
     def finalize(self, context: EvidenceContext | None = None) -> FinalizedSettlement:
         check(self._record)
@@ -1621,13 +1651,27 @@ class BitcoinAdapter:
     capabilities = _BITCOIN_MANIFEST.capabilities
 
     def _policy(self, terms: EscrowTerms) -> Any:
-        from .bitcoin import BitcoinPolicy, BtcSigner, TimelockRefund
+        from .bitcoin import (
+            BitcoinPolicy,
+            BtcSigner,
+            TimelockRefund,
+            escrow_derivation_index,
+        )
 
+        index = escrow_derivation_index(terms.escrow_id)
         signers = []
         for signer in terms.signers:
             if not isinstance(signer.key, BtcSigner):
                 raise TermsError("bitcoin signer")
-            signers.append(replace(signer.key, signer_id=signer.signer_id))
+            base_path = signer.key.derive_path.strip()
+            child_path = str(index) if base_path in ("", "m") else f"{base_path}/{index}"
+            signers.append(
+                replace(
+                    signer.key,
+                    derive_path=child_path,
+                    signer_id=signer.signer_id,
+                )
+            )
         timelock = terms.timelock
         if timelock is not None and not isinstance(timelock, TimelockRefund):
             raise TermsError("timelock type")
@@ -1667,9 +1711,10 @@ class BitcoinAdapter:
         from .bitcoin import BitcoinFundingTarget
 
         policy = self._policy(terms)
+        funding_amount = terms.amount + terms.fee_policy.max_fee
         return BitcoinFundingTarget.from_policy(
             policy,
-            terms.amount,
+            funding_amount,
             terms.confirmation_policy.funding_confirmations,
             terms.overfunding_tolerance,
         )
@@ -1775,6 +1820,7 @@ class BitcoinAdapter:
             SettlementPath.PRIMARY,
             None,
             terms.fee_policy,
+            cast(Any, terms.buyer_payout),
         )
         return self._plan(
             terms,
@@ -1809,6 +1855,7 @@ class BitcoinAdapter:
             params.path,
             params.maturity,
             terms.fee_policy,
+            cast(Any, terms.buyer_payout),
         )
         return self._plan(
             terms,
@@ -1861,10 +1908,11 @@ class BitcoinAdapter:
         )
         psbt = PSBT.from_base64(approval.psbt_base64)
         keys: dict[bytes, SignerId] = {}
-        for signer in terms.signers:
-            if not isinstance(signer.key, BtcSigner):
+        for signer in self._policy(terms).signers:
+            if not isinstance(signer, BtcSigner):
                 raise TermsError("bitcoin signer")
-            keys[signer.key.public_key()] = signer.signer_id
+            if signer.signer_id is not None:
+                keys[signer.public_key()] = signer.signer_id
         required_set = set(plan.required_approvers)
         proofs: list[_ApprovalProof] = []
         for public in verification.signer_pubkeys:
@@ -1892,7 +1940,6 @@ class BitcoinAdapter:
         from embit.psbt import PSBT
 
         from .bitcoin import (
-            BtcSigner,
             PsbtApproval,
             combine_psbts,
             finalize_psbt,
@@ -1911,12 +1958,11 @@ class BitcoinAdapter:
         combined = combine_psbts(concrete, psbts)
         parsed = PSBT.from_base64(combined)
         approved: set[bytes] = set()
+        policy = self._policy(terms)
         for approval in approvals:
-            for signer in terms.signers:
+            for signer in policy.signers:
                 if signer.signer_id == approval.signer_id:
-                    if not isinstance(signer.key, BtcSigner):
-                        raise TermsError("bitcoin signer")
-                    public = signer.key.public_key()
+                    public = signer.public_key()
                     if self._signature_hash(parsed, public) != approval.signature_hash:
                         raise SignatureError("approval payload")
                     approved.add(public)
@@ -2070,6 +2116,25 @@ class EvmAdapter:
             raise TermsError("safe owners")
         if chain.safe.threshold != terms.threshold:
             raise TermsError("safe threshold")
+        deployment = getattr(chain.safe, "deployment", None)
+        if deployment is None:
+            raise TermsError("safe deployment")
+        if getattr(deployment, "chain_id", None) != chain.chain_id:
+            raise TermsError("safe deployment chain")
+        if getattr(deployment, "version", None) != chain.safe.version:
+            raise TermsError("safe deployment version")
+        if terms.deployment_salt is None:
+            raise TermsError("deployment salt")
+        try:
+            predicted = deployment.predict_address(
+                chain.safe.owners,
+                chain.safe.threshold,
+                terms.deployment_salt,
+            )
+        except Exception as exc:
+            raise TermsError("safe deployment") from exc
+        if predicted != chain.safe.address:
+            raise TermsError("safe address")
 
     def funding_target(self, terms: EscrowTerms) -> Any:
         from .evm import SafeFundingTarget

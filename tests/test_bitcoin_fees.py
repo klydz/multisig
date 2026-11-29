@@ -285,7 +285,7 @@ def test_builder_fee_bounds() -> None:
     plan = build(policy, item=item)
     assert plan.fee == 1500
     assert plan.change == 198_500
-    assert plan.sequence == 0xFFFFFFFE
+    assert plan.sequence == 0xFFFFFFFD
     assert plan.fee_rate_sat_vb == 7
     assert "fee 1500" in plan.summary()
     with pytest.raises(SettlementError):

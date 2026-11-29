@@ -234,8 +234,9 @@ def signed_pair(escrow, wallet, proposal):
     first = PSBT.from_base64(btc.sign(proposal.plan.psbt_base64, wallet.roots[0]))
     second = PSBT.from_base64(btc.sign(proposal.plan.psbt_base64, wallet.roots[1]))
     adapter = BitcoinAdapter()
-    first_hash = adapter._signature_hash(first, wallet.signers[0].public_key())
-    second_hash = adapter._signature_hash(second, wallet.signers[1].public_key())
+    policy = adapter._policy(escrow.terms)
+    first_hash = adapter._signature_hash(first, policy.signers[0].public_key())
+    second_hash = adapter._signature_hash(second, policy.signers[1].public_key())
     return first.to_base64(), second.to_base64(), first_hash, second_hash
 
 
@@ -279,7 +280,7 @@ def test_bitcoin_token_signer_type_and_signature_helper() -> None:
     first = btc.sign(proposal.plan.psbt_base64, wallet.roots[0])
     parsed = PSBT.from_base64(first)
     adapter = BitcoinAdapter()
-    public = wallet.signers[0].public_key()
+    public = adapter._policy(escrow.terms).signers[0].public_key()
     assert adapter._signature_hash(parsed, public)
     with pytest.raises(SignatureError):
         adapter._signature_hash(PSBT.from_base64(proposal.plan.psbt_base64), public)

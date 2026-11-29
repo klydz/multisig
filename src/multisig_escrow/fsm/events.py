@@ -55,6 +55,12 @@ class Abandon:
 
 
 @dataclass(frozen=True, slots=True)
+class ResetProposal:
+    actor: SignerId
+    reason_hash: bytes
+
+
+@dataclass(frozen=True, slots=True)
 class Broadcast:
     evidence: VerifiedBroadcast
 
@@ -75,6 +81,7 @@ Event = (
     | ProposeRefund
     | Approve
     | Abandon
+    | ResetProposal
     | Broadcast
     | Confirm
 )
@@ -92,4 +99,5 @@ __all__ = [
     "OpenDispute",
     "ProposeRefund",
     "ProposeRelease",
+    "ResetProposal",
 ]

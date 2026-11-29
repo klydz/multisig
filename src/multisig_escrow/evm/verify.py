@@ -73,6 +73,7 @@ _TRANSFER_TYPES = ("address", "uint256")
 _SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 _SECP256K1_HALF_N = _SECP256K1_N // 2
 _SIGNATURE_LENGTH = 65
+_MAX_RLP_DEPTH = 64
 _DATA_MAX = 64 * 1024
 _SIGNATURES_MAX = _SIGNATURE_LENGTH * 1000
 _CALLDATA_MAX = _DATA_MAX + _SIGNATURES_MAX + 4096
@@ -568,7 +569,9 @@ def verify_safe_digest(plan: SafeTransferPlan, digest: bytes) -> None:
     _compare_digest(_expected_digest(expected), value)
 
 
-def _rlp_item(raw: bytes, offset: int) -> tuple[object, int]:
+def _rlp_item(raw: bytes, offset: int, depth: int = 0) -> tuple[object, int]:
+    if depth > _MAX_RLP_DEPTH:
+        raise VerificationError("rlp depth")
     if offset >= len(raw):
         raise VerificationError("rlp input")
     prefix = raw[offset]
@@ -604,7 +607,7 @@ def _rlp_item(raw: bytes, offset: int) -> tuple[object, int]:
         items = []
         cursor = start
         while cursor < end:
-            item, cursor = _rlp_item(raw, cursor)
+            item, cursor = _rlp_item(raw, cursor, depth + 1)
             items.append(item)
         if cursor != end:
             raise VerificationError("rlp list")
@@ -624,7 +627,7 @@ def _rlp_item(raw: bytes, offset: int) -> tuple[object, int]:
     items = []
     cursor = start
     while cursor < end:
-        item, cursor = _rlp_item(raw, cursor)
+        item, cursor = _rlp_item(raw, cursor, depth + 1)
         items.append(item)
     if cursor != end:
         raise VerificationError("rlp list")

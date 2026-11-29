@@ -271,7 +271,7 @@ def test_pending_abandon() -> None:
         proposal(record, SettlementAction.RELEASE, SettlementPath.PRIMARY),
         at(2),
     )
-    record = apply(record, Abandon(SignerId("seller")), at(3))
+    record = apply(record, Abandon(SignerId("buyer")), at(3))
     assert record.status is Status.FUNDED
     assert record.proposal is None
 
@@ -291,7 +291,7 @@ def test_pending_expire() -> None:
 
 def test_refund_pending_abandon() -> None:
     record = pending(action=SettlementAction.REFUND)
-    record = apply(record, Abandon(SignerId("seller")), at(3))
+    record = apply(record, Abandon(SignerId("buyer")), at(3))
     assert record.status is Status.FUNDED
     assert record.proposal is None
 

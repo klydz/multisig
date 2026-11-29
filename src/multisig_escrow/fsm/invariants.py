@@ -277,7 +277,12 @@ def check(record: EscrowRecord) -> None:
     if record.funding is not None:
         if record.funding.amount < record.terms.amount:
             _fail("funding amount")
-        if record.funding.amount > record.terms.amount + record.terms.overfunding_tolerance:
+        maximum_funding = (
+            record.terms.amount
+            + record.terms.fee_policy.max_fee
+            + record.terms.overfunding_tolerance
+        )
+        if record.funding.amount > maximum_funding:
             _fail("funding over")
         if record.funding.confirmations < record.terms.confirmation_policy.funding_confirmations:
             _fail("funding confirmations")

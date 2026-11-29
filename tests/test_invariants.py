@@ -221,7 +221,15 @@ def test_bad_funding_amount_high() -> None:
     expect(
         bad(
             record,
-            funding=replace(record.funding, amount=record.terms.amount + 1),
+            funding=replace(
+                record.funding,
+                amount=(
+                    record.terms.amount
+                    + record.terms.fee_policy.max_fee
+                    + record.terms.overfunding_tolerance
+                    + 1
+                ),
+            ),
         )
     )
 

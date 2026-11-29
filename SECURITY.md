@@ -3,13 +3,11 @@
 ## Status
 
 **Version:** 0.1.2  
-**R24:** Critical
+**R24:** Critical  
 
 **R24 remains Critical.** Monero CLSAG, RingCT, multisig, parser behavior,
 wallet interoperability, and the native verifier boundary remain high risk.
-Monero is experimental and must remain testnet and value capped. Use this
-library with real funds only after completing the operator checklist and
-explicitly accepting R24.
+Monero is experimental and must remain testnet and value capped.
 
 ## Scope
 
@@ -85,9 +83,9 @@ Monero requires trusted external components.
 **Native verifier:** The Monero Oxide 0.1.0 verifier is external and is not bundled in the wheel.
 
 Build the native verifier from pinned source, verify its hash, ship it through
-a signed release channel, and select it with `MONERO_OXIDE_VERIFY_BIN` or
-`MoneroOxideVerifier`. Missing, failing, or malformed verifier output fails
-closed.
+a signed release channel, and select it with `MONERO_OXIDE_VERIFY_BIN`,
+`MONERO_OXIDE_VERIFY_SHA256`, or `MoneroOxideVerifier(path, expected_sha256)`.
+Missing, failing, or malformed verifier output fails closed.
 
 The native verifier binds raw output keys and commitments, but RingCT hides
 address and amount. That disclosure remains the responsibility of the pinned
@@ -100,6 +98,19 @@ signatures, payload binding, and declared freshness, but it cannot query a chain
 or prove inclusion. Use a trusted node, independent verifier, or chain proof for
 funding, maturity, broadcast, and confirmation evidence.
 
+## Known limitations
+
+* A quorum of signers can collude and spend the escrow outside the library. The library coordinates honest signers. It does not replace the on chain multisig.
+* Funding, confirmation, and broadcast evidence is supplied by the caller. The library cannot query a chain or prove inclusion.
+* The library does not enforce an ERC20 allowlist. The application must choose and verify tokens.
+* Approval tokens are in process capability objects. They are not portable signatures and do not survive a restart or cross process use.
+* Bitcoin settlement supports one funding UTXO and a strict PSBT format. Test each signing device before production use.
+* A CSV refund signer can spend the escrow to any address after the delay. The script cannot restrict the destination.
+* Terminal states do not handle chain reorganizations. Verify finality with a trusted source.
+* Monero funding and settlement verifiers are not shipped by this package. Integrators must provide them and independently verify the native binary.
+* Any signer can use an arbiter address in an ordinary quorum. The dispute policy only adds an arbiter requirement when a dispute is opened.
+* Abandoning a proposal does not revoke a signature that was already handed to a counterparty. Only spending the UTXO invalidates a Bitcoin signature.
+
 ## Contributions
 
 Contributions are very much appreciated. If you find an issue, a vulnerability, or a bug, whether you used AI or not, please report it and submit a fix if you can. This project is maintained by one developer.
@@ -107,5 +118,12 @@ Contributions are very much appreciated. If you find an issue, a vulnerability, 
 ## Reporting
 
 Report suspected vulnerabilities privately to the maintainers. Do not open a
-public issue for a report that may affect funds. Include the affected version,
-chain, reproduction steps or vector, impact, and any proposed mitigation.
+public issue for a report that may affect funds.
+
+Use GitHub private vulnerability reporting:
+
+https://github.com/klydz/multisig/security/advisories/new
+
+Include the affected version, chain, reproduction steps or vector, impact, and
+any proposed mitigation. This project is maintained by one developer. Reports
+are handled on a best effort basis, typically within 7 days.

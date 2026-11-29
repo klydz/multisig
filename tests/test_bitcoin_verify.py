@@ -132,7 +132,7 @@ def test_mutated_psbt_rejected() -> None:
     psbt.outputs[0].script_pubkey = original_script
 
     original_sequence = psbt.inputs[0].sequence
-    psbt.inputs[0].sequence = 0xFFFFFFFD
+    psbt.inputs[0].sequence = 0xFFFFFFFE
     expect()
     psbt.inputs[0].sequence = original_sequence
 

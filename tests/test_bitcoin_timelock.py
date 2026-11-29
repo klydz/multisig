@@ -346,7 +346,7 @@ def test_primary_path_with_timelock_policy() -> None:
     utxo = escrow_utxo(policy)
     plan = build_settlement_psbt(policy, payout(), 1_000_000, (utxo,), 1500)
     assert plan.path is SettlementPath.PRIMARY
-    assert plan.tx.vin[0].sequence == 0xFFFFFFFE
+    assert plan.tx.vin[0].sequence == 0xFFFFFFFD
     first = sign(plan.psbt_base64, wallet.roots[1])
     second = sign(plan.psbt_base64, wallet.roots[2])
     combined = combine_psbts(plan, (first, second))

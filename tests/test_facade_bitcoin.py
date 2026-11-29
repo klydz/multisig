@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -12,6 +12,7 @@ from multisig_escrow import (
     ConfirmationPolicy,
     EscrowId,
     EscrowTerms,
+    FundingError,
     Role,
     SettlementPath,
     Signer,
@@ -40,6 +41,7 @@ from multisig_escrow.core import (
     SignatureError,
     StateError,
     TermsError,
+    TransitionError,
     VerificationError,
 )
 from multisig_escrow.store import MemoryStore, StoreConflictError
@@ -299,3 +301,128 @@ def test_bitcoin_adapter_rejects_bad_terms() -> None:
     )
     with pytest.raises(TermsError):
         BitcoinAdapter().validate_terms(terms)
+
+
+def test_exact_funding_target_settles_and_change_goes_to_buyer() -> None:
+    clock, wallet, escrow, store, target, evidence, utxo = setup()
+    exact_terms = replace(escrow.terms, overfunding_tolerance=0)
+    exact_escrow = BitcoinEscrow.create(exact_terms, store=MemoryStore(), clock=clock)
+    exact_target = exact_escrow.funding_target()
+    assert exact_target.amount == 1_020_000
+    tx = Transaction(
+        version=2,
+        vin=[TransactionInput(b"\x33" * 32, 0, sequence=0xFFFFFFFE)],
+        vout=[TransactionOutput(exact_target.amount, Script(exact_target.script_pubkey))],
+    )
+    raw = tx.serialize()
+    txid = tx.txid()[::-1]
+    exact_evidence = BitcoinFundingEvidence(
+        raw,
+        txid,
+        0,
+        exact_target.amount,
+        1,
+        10,
+    )
+    exact_utxo = BtcUtxo(
+        txid,
+        0,
+        exact_target.amount,
+        exact_target.script_pubkey,
+        1,
+        10,
+    )
+    exact_escrow.fund(exact_evidence)
+    proposal = exact_escrow.propose_release(
+        SignerId("buyer"),
+        BtcReleaseParams((exact_utxo,), 1500),
+    )
+    assert proposal.plan.change == 18_500
+    assert proposal.plan.tx.vout[1].script_pubkey.data == exact_terms.buyer_payout.script_pubkey
+    assert proposal.plan.tx.vout[1].script_pubkey.data != exact_target.script_pubkey
+    first = sign(proposal.plan.psbt_base64, wallet.roots[0])
+    second = sign(proposal.plan.psbt_base64, wallet.roots[1])
+    exact_escrow.approve(PsbtApproval(first))
+    exact_escrow.approve(PsbtApproval(second))
+    final = exact_escrow.finalize()
+    assert final.raw_tx is not None
+
+
+def test_same_signers_different_escrow_id_have_different_targets() -> None:
+    clock, wallet, escrow, store, target, evidence, utxo = setup()
+    second_terms = replace(escrow.terms, escrow_id=EscrowId.generate())
+    second = BitcoinEscrow.create(second_terms, store=MemoryStore(), clock=clock)
+    second_target = second.funding_target()
+    assert second_target.address != target.address
+    with pytest.raises(FundingError):
+        second.fund(evidence)
+
+
+def test_ready_proposal_can_be_reset_or_expired() -> None:
+    clock, wallet, escrow, store, target, utxo = funded()
+    proposal = escrow.propose_release(
+        SignerId("buyer"),
+        BtcReleaseParams((utxo,), 1500),
+    )
+    first = sign(proposal.plan.psbt_base64, wallet.roots[0])
+    second = sign(proposal.plan.psbt_base64, wallet.roots[1])
+    escrow.approve(PsbtApproval(first))
+    escrow.approve(PsbtApproval(second))
+    assert escrow.status is Status.RELEASE_READY
+    escrow.reset(SignerId("buyer"), b"\x55" * 32)
+    assert escrow.status is Status.FUNDED
+
+    proposal = escrow.propose_release(
+        SignerId("buyer"),
+        BtcReleaseParams((utxo,), 1500),
+    )
+    first = sign(proposal.plan.psbt_base64, wallet.roots[0])
+    second = sign(proposal.plan.psbt_base64, wallet.roots[1])
+    escrow.approve(PsbtApproval(first))
+    escrow.approve(PsbtApproval(second))
+    assert escrow.status is Status.RELEASE_READY
+    clock.advance(days=31)
+    escrow.expire()
+    assert escrow.status is Status.EXPIRED
+    escrow.propose_refund(SignerId("buyer"), BtcRefundParams((utxo,), 1500))
+    assert escrow.status is Status.REFUND_PENDING
+
+
+def test_abandon_requires_proposer_or_arbiter() -> None:
+    clock, wallet, escrow, store, target, utxo = funded()
+    escrow.propose_release(SignerId("buyer"), BtcReleaseParams((utxo,), 1500))
+    with pytest.raises(TransitionError):
+        escrow.abandon(SignerId("seller"))
+    escrow.abandon(SignerId("buyer"))
+    assert escrow.status is Status.FUNDED
+
+
+def test_broadcast_can_be_reset_after_settlement_deadline() -> None:
+    clock, wallet, escrow, store, target, utxo = funded()
+    proposal = escrow.propose_release(
+        SignerId("buyer"),
+        BtcReleaseParams((utxo,), 1500),
+    )
+    first = sign(proposal.plan.psbt_base64, wallet.roots[0])
+    second = sign(proposal.plan.psbt_base64, wallet.roots[1])
+    escrow.approve(PsbtApproval(first))
+    escrow.approve(PsbtApproval(second))
+    final = escrow.finalize()
+    assert final.txid is not None
+    assert final.raw_tx is not None
+    escrow.mark_broadcast(
+        BroadcastEvidence(final.txid, final.payload_hash, final.raw_tx)
+    )
+    assert escrow.status is Status.RELEASE_BROADCAST
+    with pytest.raises(TransitionError):
+        escrow.reset(SignerId("buyer"), b"\x66" * 32)
+    clock.advance(days=31)
+    escrow.reset(SignerId("buyer"), b"\x66" * 32)
+    assert escrow.status is Status.FUNDED
+
+
+def test_funding_grace_accepts_short_late_report() -> None:
+    clock, wallet, escrow, store, target, evidence, utxo = setup()
+    clock.advance(days=1, seconds=5)
+    escrow.fund(evidence)
+    assert escrow.status is Status.FUNDED

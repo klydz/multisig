@@ -142,3 +142,8 @@ def test_strict_loads_is_total(data: bytes) -> None:
         strict_loads(data)
     except CodecError:
         pass
+
+
+def test_strict_loads_wraps_huge_integer() -> None:
+    with pytest.raises(CodecError):
+        strict_loads("1" + "0" * 5000)

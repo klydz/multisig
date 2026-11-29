@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from ..core.errors import StateError, TransitionError, ValidationError
@@ -21,6 +21,7 @@ from .events import (
     OpenDispute,
     ProposeRefund,
     ProposeRelease,
+    ResetProposal,
 )
 from .invariants import check
 from .plan import SettlementPlan
@@ -36,6 +37,8 @@ from .record import (
 )
 from .states import SettlementAction, SettlementPath, Status
 from .tokens import binding_for_terms
+
+_FUNDING_GRACE = timedelta(hours=1)
 
 
 def _require(condition: bool, message: str) -> None:
@@ -189,12 +192,14 @@ def _fund(record: EscrowRecord, event: Fund, now: datetime) -> EscrowRecord:
     _check_binding(evidence, record)
     _require(evidence.escrow_id == record.terms.escrow_id, "fund escrow")
     _require(evidence.terms_hash == record.terms_hash, "fund terms")
-    _require(now <= record.terms.funding_deadline, "fund late")
+    _require(now <= record.terms.funding_deadline + _FUNDING_GRACE, "fund late")
     _require(evidence.amount >= record.terms.amount, "fund low")
-    _require(
-        evidence.amount <= record.terms.amount + record.terms.overfunding_tolerance,
-        "fund high",
+    maximum_funding = (
+        record.terms.amount
+        + record.terms.fee_policy.max_fee
+        + record.terms.overfunding_tolerance
     )
+    _require(evidence.amount <= maximum_funding, "fund high")
     _require(
         evidence.confirmations >= record.terms.confirmation_policy.funding_confirmations,
         "fund confirmations",
@@ -228,6 +233,8 @@ def _expire(record: EscrowRecord, now: datetime) -> EscrowRecord:
         Status.DISPUTED,
         Status.RELEASE_PENDING,
         Status.REFUND_PENDING,
+        Status.RELEASE_READY,
+        Status.REFUND_READY,
     }
     _require(record.status in allowed, "expire state")
     _require(now > record.terms.settlement_deadline, "expire early")
@@ -411,15 +418,53 @@ def _abandon(record: EscrowRecord, event: Abandon, now: datetime) -> EscrowRecor
         record.status in {Status.RELEASE_PENDING, Status.REFUND_PENDING},
         "abandon state",
     )
-    _actor(record, event.actor)
+    role = _actor(record, event.actor)
     if record.proposal is None:
         raise StateError("proposal missing")
+    _require(
+        event.actor == record.proposal.proposer_id or role is Role.ARBITER,
+        "abandon actor",
+    )
     return _advance(
         record,
         now,
         record.proposal.origin_status,
         proposal=None,
         approvals=(),
+    )
+
+
+def _reset_proposal(
+    record: EscrowRecord,
+    event: ResetProposal,
+    now: datetime,
+) -> EscrowRecord:
+    _require(
+        record.status in {
+            Status.RELEASE_READY,
+            Status.REFUND_READY,
+            Status.RELEASE_BROADCAST,
+            Status.REFUND_BROADCAST,
+        },
+        "reset state",
+    )
+    if record.proposal is None:
+        raise StateError("proposal missing")
+    role = _actor(record, event.actor)
+    require_hash(event.reason_hash, "reason hash")
+    _require(
+        event.actor == record.proposal.proposer_id or role is Role.ARBITER,
+        "reset actor",
+    )
+    if record.status in {Status.RELEASE_BROADCAST, Status.REFUND_BROADCAST}:
+        _require(now > record.terms.settlement_deadline, "reset early")
+    return _advance(
+        record,
+        now,
+        record.proposal.origin_status,
+        proposal=None,
+        approvals=(),
+        broadcast=None,
     )
 
 
@@ -515,6 +560,8 @@ def _dispatch(record: EscrowRecord, event: Event, now: datetime) -> EscrowRecord
         return _approve(record, event, now)
     if isinstance(event, Abandon):
         return _abandon(record, event, now)
+    if isinstance(event, ResetProposal):
+        return _reset_proposal(record, event, now)
     if isinstance(event, Broadcast):
         return _broadcast(record, event, now)
     if isinstance(event, Confirm):

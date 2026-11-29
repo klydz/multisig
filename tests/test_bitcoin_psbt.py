@@ -56,7 +56,7 @@ def test_build_native_psbt() -> None:
     assert len(plan.tx.vin) == 1
     assert plan.tx.vin[0].txid == b"\x11" * 32
     assert plan.tx.vin[0].vout == 1
-    assert plan.tx.vin[0].sequence == 0xFFFFFFFE
+    assert plan.tx.vin[0].sequence == 0xFFFFFFFD
     assert len(plan.tx.vout) == 2
     assert plan.tx.vout[0].value == 1_000_000
     assert plan.tx.vout[0].script_pubkey.data == payout().script_pubkey

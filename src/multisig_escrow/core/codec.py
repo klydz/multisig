@@ -107,7 +107,7 @@ def strict_loads(value: str | bytes) -> object:
         )
     except CodecError:
         raise
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise CodecError("json parse") from exc
     require_json_depth(parsed)
     return parsed

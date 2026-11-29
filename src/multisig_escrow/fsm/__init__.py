@@ -12,6 +12,7 @@ from .events import (
     OpenDispute,
     ProposeRefund,
     ProposeRelease,
+    ResetProposal,
 )
 from .invariants import check
 from .machine import apply
@@ -75,6 +76,7 @@ __all__ = [
     "Proposal",
     "ProposeRefund",
     "ProposeRelease",
+    "ResetProposal",
     "SettlementAction",
     "SettlementPath",
     "SettlementPlan",

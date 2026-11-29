@@ -40,6 +40,7 @@ from multisig_escrow.evm import (
     NativeAsset,
     SafeAccount,
     SafeApproval,
+    SafeDeployment,
     SafeFundingEvidence,
     SafeVersion,
     encode_erc20_transfer,
@@ -64,6 +65,24 @@ ADDRESSES = tuple(
     EvmAddress.parse(key.public_key.to_checksum_address()) for key in KEYS
 )
 TOKEN = EvmAddress.parse("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48")
+SAFE_SALT = b"\x42" * 32
+SAFE_DEPLOYMENT = SafeDeployment(
+    1,
+    EvmAddress.parse("0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"),
+    EvmAddress.parse("0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359"),
+    b"\x60\x00",
+    EvmAddress.parse("0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB"),
+    SafeVersion.V1_4_1,
+)
+SAFE_ADDRESS = SAFE_DEPLOYMENT.predict_address(ADDRESSES, 2, SAFE_SALT)
+DEFAULT_SAFE = SafeAccount(
+    SAFE_ADDRESS,
+    1,
+    ADDRESSES,
+    2,
+    SafeVersion.V1_4_1,
+    SAFE_DEPLOYMENT,
+)
 
 
 def context(clock: ManualClock, height: int = 20) -> EvidenceContext:
@@ -73,9 +92,10 @@ def context(clock: ManualClock, height: int = 20) -> EvidenceContext:
     )
 
 
-def terms(asset=None, safe=None, buyers=None):
+def terms(asset=None, safe=None, buyers=None, salt=None):
     clock = ManualClock()
-    safe = safe or SafeAccount(ADDRESSES[0], 1, ADDRESSES, 2, SafeVersion.V1_4_1)
+    salt = SAFE_SALT if salt is None else salt
+    safe = safe or DEFAULT_SAFE
     roles = (Role.BUYER, Role.SELLER, Role.ARBITER)
     ids = ("buyer", "seller", "arbiter")
     signers = tuple(
@@ -95,6 +115,7 @@ def terms(asset=None, safe=None, buyers=None):
         settlement_deadline=clock.now() + timedelta(days=30),
         confirmation_policy=ConfirmationPolicy(1, 1),
         fee_policy=FeePolicy(0, 0),
+        deployment_salt=salt,
         now=clock.now(),
     )
 
@@ -259,6 +280,17 @@ def test_evm_term_validation() -> None:
     )
     with pytest.raises(TermsError):
         EvmAdapter().validate_terms(terms(safe=bad_safe))
+    wrong_address = SafeAccount(
+        ADDRESSES[0],
+        1,
+        ADDRESSES,
+        2,
+        SafeVersion.V1_4_1,
+        SAFE_DEPLOYMENT,
+    )
+    with pytest.raises(TermsError):
+        EvmAdapter().validate_terms(terms(safe=wrong_address))
+    EvmAdapter().validate_terms(terms())
     with pytest.raises(TermsError):
         EvmAdapter().validate_terms(
             terms(asset=Erc20Asset(2, TOKEN, "USDC", 6))

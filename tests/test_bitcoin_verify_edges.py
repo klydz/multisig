@@ -156,7 +156,7 @@ def test_final_tx_edges() -> None:
         verify_final_transaction(tx.serialize(), plan)
 
     tx = Transaction.parse(final.raw_tx)
-    tx.vin[0].sequence = 0xFFFFFFFD
+    tx.vin[0].sequence = 0xFFFFFFFE
     with pytest.raises(VerificationError):
         verify_final_transaction(tx.serialize(), plan)
 

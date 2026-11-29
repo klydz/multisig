@@ -34,7 +34,7 @@ try:
 except ImportError as exc:
     raise DependencyError("embit") from exc
 
-_NON_RBF = 0xFFFFFFFE
+_RBF = 0xFFFFFFFD
 _MAX_INPUTS = 100
 
 
@@ -54,6 +54,7 @@ class BitcoinSettlementPlan:
     fee_policy: FeePolicy | None = None
     required_approvers: frozenset[SignerId] | None = None
     approver_threshold: int | None = None
+    change_payout: BtcPayout | None = None
 
     @property
     def psbt_base64(self) -> str:
@@ -97,6 +98,9 @@ class BitcoinSettlementPlan:
             "amount": self.amount,
             "fee": self.fee,
             "change": self.change,
+            "change_payout": (
+                None if self.change_payout is None else self.change_payout.to_canonical()
+            ),
             "utxos": [utxo.to_canonical() for utxo in self.utxos],
             "tx": cast(bytes, self.tx.serialize()).hex(),
             "psbt": self.psbt_base64,
@@ -131,6 +135,7 @@ def build_settlement_psbt(
     path: SettlementPath = SettlementPath.PRIMARY,
     maturity: TimelockMaturity | None = None,
     fee_policy: FeePolicy | None = None,
+    change_payout: BtcPayout | None = None,
 ) -> BitcoinSettlementPlan:
     if not isinstance(policy, BitcoinPolicy):
         raise ValidationError("policy")
@@ -144,6 +149,11 @@ def build_settlement_psbt(
         raise NetworkMismatchError("payout network")
     if fee_policy is not None and not isinstance(fee_policy, FeePolicy):
         raise ValidationError("fee policy")
+    if change_payout is not None:
+        if not isinstance(change_payout, BtcPayout):
+            raise ValidationError("change payout")
+        if change_payout.network != policy.network:
+            raise NetworkMismatchError("change payout network")
     active_fee_policy = fee_policy if fee_policy is not None else policy.fee_policy
     value = require_int(amount, "amount", 1, (1 << 64) - 1)
     fee_sats = require_int(fee, "fee", 0, (1 << 64) - 1)
@@ -167,7 +177,7 @@ def build_settlement_psbt(
         raise SettlementError("dust output")
     if total < value + fee_sats:
         raise SettlementError("insufficient funds")
-    sequence = _NON_RBF
+    sequence = _RBF
     if path is SettlementPath.TIMELOCK:
         timelock = policy.timelock
         if timelock is None:
@@ -185,9 +195,12 @@ def build_settlement_psbt(
     elif maturity is not None:
         raise TimelockError("maturity path")
     rate = dust_rate(active_fee_policy)
+    change_script = (
+        escrow_script if change_payout is None else change_payout.script_pubkey
+    )
     raw_change = total - value - fee_sats
     output_scripts: tuple[bytes, ...]
-    if 0 < raw_change < dust_threshold(escrow_script, rate):
+    if 0 < raw_change < dust_threshold(change_script, rate):
         effective_fee = fee_sats + raw_change
         change = 0
         output_scripts = (payout.script_pubkey,)
@@ -195,14 +208,14 @@ def build_settlement_psbt(
         effective_fee = fee_sats
         change = raw_change
         output_scripts = (
-            (payout.script_pubkey, escrow_script) if change else (payout.script_pubkey,)
+            (payout.script_pubkey, change_script) if change else (payout.script_pubkey,)
         )
     if active_fee_policy is not None:
         bounds = vsize_bounds(policy, len(items), output_scripts, path)
         validate_fee(active_fee_policy, effective_fee, bounds)
     vout = [TransactionOutput(value, Script(payout.script_pubkey))]
     if change:
-        vout.append(TransactionOutput(change, Script(escrow_script)))
+        vout.append(TransactionOutput(change, Script(change_script)))
     vin = [
         TransactionInput(utxo.txid[::-1], utxo.output_index, sequence=sequence) for utxo in items
     ]
@@ -235,6 +248,7 @@ def build_settlement_psbt(
         path=path,
         maturity=maturity,
         fee_policy=active_fee_policy,
+        change_payout=change_payout,
     )
 
 
