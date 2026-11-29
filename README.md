@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://multisig.zip/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://multisig.zip/assets/images/logo-dark.png">
+      <img src="https://multisig.zip/assets/images/logo.png" alt="multisig" width="320">
+    </picture>
+  </a>
+</p>
+
 # multisig
 
 Offline multisig escrow for Bitcoin, EVM Safe accounts, and Monero.
@@ -9,7 +18,8 @@ keys, wallet files, seed phrases, or multisig secret shares.
 
 **Distribution:** `multisig`  
 **Python import:** `multisig_escrow`  
-**Version:** 0.1.0
+**Documentation:** https://multisig.zip/  
+**Version:** 0.1.1
 
 ## Install
 
