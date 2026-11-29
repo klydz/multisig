@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+MAIN_XPUBS = (
+    "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8",
+    "xpub661MyMwAqRbcFW31YEwpkMuc5THy2PSt5bDMsktWQcFF8syAmRUapSCGu8ED9W6oDMSgv6Zz8idoc4a6mr8BDzTJY47LJhkJ8UB7WEGuduB",
+    "xpub661MyMwAqRbcEZVB4dScxMAdx6d4nFc9nvyvH3v4gJL378CSRZiYmhRoP7mBy6gSPSCYk6SzXPTf3ND1cZAceL7SfJ1Z3GC8vBgp2epUt13",
+)
+MAIN_FINGERPRINTS = ("3442193e", "bd16bee5", "41d63b50")
+MAIN_PATHS = ("0/0", "0/1", "0/2")
+MAIN_PUBKEYS = (
+    "02756de182c5dd4b717ea87e693006da62dbb3cddaa4a5cad2ed1f5bbab755f0f5",
+    "02d27a781fd1b3ec5ba5017ca55b9b900fde598459a0204597b37e6c66a0e35c98",
+    "02e24d69480f24a39e3dc6f24f592a481afb526a9c804aa95ee7ad5a12457520a7",
+)
+
+TEST_XPUBS = (
+    "tpubD6NzVbkrYhZ4Wgf68pWWfTRzdXMoepBvepfiAKtNoE7RvbAbWVfWzQxH1jbkfNk3iJ9zR65Yw6u3B2QZzpkMSTN4y8Lfm1t44HbpZX7efhZ",
+    "tpubD6NzVbkrYhZ4Y3qD9tjwWFRv4AdyPdscx4wKXiywhgTXUeytmGtsEMiSJaXs9kqyYdPaKQv9tir5J2cDg2Fm3vaudETvLADYLLY4Vb7kMU4",
+    "tpubD6NzVbkrYhZ4XAhKE5b3VVtF4kipaPAEwhcF7e54zMkPoGh5C5rZFnpV4PMfB8gHhgqEK6hQZynZWbQWLiR2hhMohdfoBSzxG6NfD8F58rE",
+)
+TEST_FINGERPRINTS = ("4ba43603", "8dfc9b34", "56c4fac3")
+TEST_PATHS = ("0/0", "0/1", "0/2")
+
+MAIN_DESCRIPTOR = (
+    "wsh(sortedmulti(2,"
+    f"[3442193e]{MAIN_XPUBS[0]}/0/0,"
+    f"[bd16bee5]{MAIN_XPUBS[1]}/0/1,"
+    f"[41d63b50]{MAIN_XPUBS[2]}/0/2))"
+)
+MAIN_DESCRIPTOR_CHECKSUM = "z33zwu24"
+MAIN_ADDRESS = "bc1qc9shgfkkn8dcvnayj5ge5dxl0x800ard4r6fmc3prqy64f822xds30n0ny"
+MAIN_NESTED_ADDRESS = "3G7EvSMw3cKRRggUQy1KhhJfpERKtwmhFV"
+MAIN_WITNESS_SCRIPT = (
+    "522102756de182c5dd4b717ea87e693006da62dbb3cddaa4a5cad2ed1f5bbab755f0f5"
+    "2102d27a781fd1b3ec5ba5017ca55b9b900fde598459a0204597b37e6c66a0e35c98"
+    "2102e24d69480f24a39e3dc6f24f592a481afb526a9c804aa95ee7ad5a12457520a7"
+    "53ae"
+)
+MAIN_SCRIPT_PUBKEY = "0020c1617426d699db864fa495119a34df798ef7f46da8f49de2211809aaa4ea519b"
+MAIN_NESTED_SCRIPT_PUBKEY = "a9149e269829d599d93fe535c152e8278d16466d09d787"
+
+TEST_DESCRIPTOR = (
+    "wsh(sortedmulti(2,"
+    f"[4ba43603]{TEST_XPUBS[0]}/0/0,"
+    f"[8dfc9b34]{TEST_XPUBS[1]}/0/1,"
+    f"[56c4fac3]{TEST_XPUBS[2]}/0/2))"
+)
+TEST_DESCRIPTOR_CHECKSUM = "va2j550f"
+TEST_ADDRESS = "tb1qfts67xfpn66dgdayd7gv9h3ksyks80k4rseaa2jaltpftfwnss4qcwjp90"
+TEST_NESTED_ADDRESS = "2NB9VQHTrva5WXThxUnm74XqcL8WjhZLvab"
+REGTEST_ADDRESS = "bcrt1qfts67xfpn66dgdayd7gv9h3ksyks80k4rseaa2jaltpftfwnss4q4hc8s4"
