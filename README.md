@@ -39,7 +39,7 @@ Only these coins and chains are supported for now.
 
 **Bitcoin:** BTC on P2WSH sortedmulti with an optional CSV refund. The descriptor helpers also support P2SH P2WSH for lower level integrations.
 
-**EVM:** ETH and application selected ERC20 on supported EVM chains with Safe v1.3.0 or v1.4.1. The library does not enforce an ERC20 allowlist.
+**EVM:** ETH and application selected ERC20 on supported EVM chains with Safe v1.3.0 or v1.4.1.
 
 **Monero:** XMR with experimental CLSAG 2 of 3 and optional pre signed `unlock_time` refund.
 
@@ -119,19 +119,6 @@ Every item is mandatory before funding.
 Contributions are very much appreciated. If you find an issue, a vulnerability, or a bug, whether you used AI or not, please report it and submit a fix if you can. This project is maintained by one developer.
 
 For security reports, read [SECURITY.md](SECURITY.md) before opening a public issue.
-
-## Limitations
-
-* A quorum of signers can collude and spend the escrow outside the library. The library coordinates honest signers. It does not replace the on chain multisig.
-* Funding, confirmation, and broadcast evidence is supplied by the caller. The library cannot query a chain or prove inclusion.
-* The library does not enforce an ERC20 allowlist. The application must choose and verify tokens.
-* Approval tokens are in process capability objects. They are not portable signatures and do not survive a restart or cross process use.
-* Bitcoin settlement supports one funding UTXO and a strict PSBT format. Test each signing device before use.
-* A CSV refund signer can spend the escrow to any address after the delay. The script cannot restrict the destination.
-* Terminal states do not handle chain reorganizations. Verify finality with a trusted source.
-* Monero funding and settlement verifiers are not shipped by this package. Integrators must provide them and independently verify the native binary.
-* Any signer can use an arbiter address in an ordinary quorum. The dispute policy only adds an arbiter requirement when a dispute is opened.
-* Abandoning a proposal does not revoke a signature that was already handed to a counterparty. Only spending the UTXO invalidates a Bitcoin signature.
 
 ## Security status
 

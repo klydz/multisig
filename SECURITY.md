@@ -87,29 +87,15 @@ a signed release channel, and select it with `MONERO_OXIDE_VERIFY_BIN`,
 `MONERO_OXIDE_VERIFY_SHA256`, or `MoneroOxideVerifier(path, expected_sha256)`.
 Missing, failing, or malformed verifier output fails closed.
 
-The native verifier binds raw output keys and commitments, but RingCT hides
-address and amount. That disclosure remains the responsibility of the pinned
-`MoneroSettlementVerifier`. No private view key is accepted by the library.
+The settlement verifier must attest the payout address and amount because
+RingCT hides them. No private view key is accepted by the library.
 
 ## Evidence
 
-All chain evidence is caller supplied. The library verifies structure,
-signatures, payload binding, and declared freshness, but it cannot query a chain
-or prove inclusion. Use a trusted node, independent verifier, or chain proof for
-funding, maturity, broadcast, and confirmation evidence.
-
-## Known limitations
-
-* A quorum of signers can collude and spend the escrow outside the library. The library coordinates honest signers. It does not replace the on chain multisig.
-* Funding, confirmation, and broadcast evidence is supplied by the caller. The library cannot query a chain or prove inclusion.
-* The library does not enforce an ERC20 allowlist. The application must choose and verify tokens.
-* Approval tokens are in process capability objects. They are not portable signatures and do not survive a restart or cross process use.
-* Bitcoin settlement supports one funding UTXO and a strict PSBT format. Test each signing device before production use.
-* A CSV refund signer can spend the escrow to any address after the delay. The script cannot restrict the destination.
-* Terminal states do not handle chain reorganizations. Verify finality with a trusted source.
-* Monero funding and settlement verifiers are not shipped by this package. Integrators must provide them and independently verify the native binary.
-* Any signer can use an arbiter address in an ordinary quorum. The dispute policy only adds an arbiter requirement when a dispute is opened.
-* Abandoning a proposal does not revoke a signature that was already handed to a counterparty. Only spending the UTXO invalidates a Bitcoin signature.
+All chain evidence is supplied by the application. The library verifies
+structure, signatures, payload binding, and declared freshness. Use a trusted
+node, independent verifier, or chain proof for funding, maturity, broadcast, and
+confirmation evidence.
 
 ## Contributions
 
