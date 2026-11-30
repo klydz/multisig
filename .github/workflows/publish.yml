@@ -67,8 +67,9 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf .release-src dist
-          mkdir -p .release-src
+          mkdir -p .release-src/tools
           cp -a src README.md SECURITY.md LICENSE pyproject.toml .release-src/
+          cp -a tools/monero_oxide_verify .release-src/tools/
           find .release-src -type d \( -name __pycache__ -o -name target \) -prune -exec rm -rf {} +
           find .release-src -name '*.pyc' -delete
           python -m build --outdir dist .release-src

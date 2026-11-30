@@ -19,7 +19,7 @@ wallet files, seed phrases, or multisig secret shares.
 **Distribution:** `multisig`  
 **Python import:** `multisig_escrow`  
 **Documentation:** https://multisig.zip/  
-**Version:** 0.1.2
+**Version:** 0.1.3
 
 ## Install
 

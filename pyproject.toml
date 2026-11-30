@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "multisig"
-version = "0.1.2"
+version = "0.1.3"
 description = "Offline multisig escrow for Bitcoin, EVM, and Monero"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -91,6 +91,7 @@ include = [
   "SECURITY.md",
   "LICENSE",
   "pyproject.toml",
+  "tools/monero_oxide_verify",
 ]
 exclude = [
   ".venv",
@@ -99,7 +100,6 @@ exclude = [
   "**/.gitignore",
   "dist",
   "tests",
-  "tools",
   "examples",
   "docs*.md",
   "**/__pycache__",
