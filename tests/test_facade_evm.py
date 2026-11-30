@@ -104,7 +104,7 @@ def terms(asset=None, safe=None, buyers=None, salt=None):
     )
     return EscrowTerms.create(
         escrow_id=EscrowId.generate(),
-        chain=EvmChain(1, "ethereum", safe),
+        chain=EvmChain(1, "ethereum", safe, frozenset({TOKEN})),
         asset=asset or NativeAsset(1),
         amount=10**18 if asset is None else 123_456,
         signers=signers,
@@ -294,6 +294,10 @@ def test_evm_term_validation() -> None:
     with pytest.raises(TermsError):
         EvmAdapter().validate_terms(
             terms(asset=Erc20Asset(2, TOKEN, "USDC", 6))
+        )
+    with pytest.raises(TermsError):
+        EvmAdapter().validate_terms(
+            terms(asset=Erc20Asset(1, ADDRESSES[2], "OTHER", 18))
         )
 
 

@@ -379,6 +379,12 @@ def _approve(record: EscrowRecord, event: Approve, now: datetime) -> EscrowRecor
         approval.signer_id.value in {item.value for item in proposal.policy.allowed},
         "approval signer",
     )
+    if (
+        proposal.origin_status is not Status.DISPUTED
+        and record.terms.dispute_policy.arbiter_required
+        and approval.signer_id.value in _arbiter_ids(record)
+    ):
+        raise TransitionError("arbiter not allowed")
     _require(
         approval.signer_id.value not in _approvers(record),
         "approval duplicate",

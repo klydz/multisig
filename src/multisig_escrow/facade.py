@@ -1060,14 +1060,28 @@ def _evm_terms_from_canonical(value: object) -> EscrowTerms:
         },
         "terms",
     )
-    chain_data = _state_map(data["chain"], {"kind", "chain_id", "name", "safe"}, "chain")
+    chain_data = _state_map(
+        data["chain"],
+        {"kind", "chain_id", "name", "safe", "token_allowlist"},
+        "chain",
+    )
     if chain_data["kind"] != "evm":
         raise ValidationError("chain kind")
     safe = _evm_safe_from_canonical(chain_data["safe"])
+    raw_allowlist = chain_data["token_allowlist"]
+    if raw_allowlist is None:
+        token_allowlist = None
+    elif type(raw_allowlist) is list:
+        token_allowlist = frozenset(
+            EvmAddress(_state_str(item, "token")) for item in raw_allowlist
+        )
+    else:
+        raise ValidationError("token allowlist")
     chain = EvmChain(
         _state_int(chain_data["chain_id"], "chain id", 1),
         _state_str(chain_data["name"], "chain name"),
         safe,
+        token_allowlist,
     )
     signers_data = data["signers"]
     if type(signers_data) is not list:
@@ -1441,6 +1455,21 @@ class Escrow:
                 context,
             )
         )
+        if (
+            proposal.origin_status is not Status.DISPUTED
+            and self._record.terms.dispute_policy.arbiter_required
+        ):
+            arbiter_ids = {
+                signer_id.value
+                for signer_id in self._record.terms.dispute_policy.arbiter_ids
+            }
+            proofs = tuple(
+                proof
+                for proof in proofs
+                if proof.signer_id.value not in arbiter_ids
+            )
+            if not proofs:
+                raise SignatureError("approval signer")
         allowed = {signer_id.value for signer_id in proposal.policy.allowed}
         existing = {approval.signer_id.value for approval in self._record.approvals}
         hashes = {approval.signature_hash for approval in self._record.approvals}
@@ -2093,6 +2122,10 @@ class EvmAdapter:
             raise TermsError("evm asset")
         if terms.asset.chain_id != chain.chain_id:
             raise TermsError("asset chain")
+        if isinstance(terms.asset, Erc20Asset):
+            allowlist = chain.token_allowlist
+            if allowlist is None or terms.asset.address not in allowlist:
+                raise TermsError("erc20 allowlist")
         if (
             terms.fee_policy.min_fee != 0
             or terms.fee_policy.max_fee != 0

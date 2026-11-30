@@ -21,6 +21,8 @@ Only these coins and chains are supported for now.
 
 Additional coins and chains will be added in future releases. Other chains are out of scope.
 
+An arbiter approval is accepted only after a dispute is opened. ERC20 assets must be present in the chain token allowlist.
+
 ## Operator checklist
 
 Every item is mandatory. If any item cannot be checked and recorded, do not

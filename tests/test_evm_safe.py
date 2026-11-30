@@ -99,6 +99,7 @@ def test_evm_chain() -> None:
         "chain_id": 1,
         "name": "ethereum",
         "safe": item.to_canonical(),
+        "token_allowlist": None,
     }
 
 

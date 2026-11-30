@@ -330,3 +330,16 @@ def test_apply_deterministic() -> None:
         return apply(record, approval(record, "seller"), at(4))
 
     assert run() == run()
+
+
+def test_arbiter_approval_requires_dispute() -> None:
+    record = EscrowRecord.new(base_terms(), at(0))
+    record = apply(record, funding(record, at(1)), at(1))
+    record = apply(
+        record,
+        proposal(record, SettlementAction.RELEASE, SettlementPath.PRIMARY),
+        at(2),
+    )
+    record = apply(record, approval(record, "seller"), at(3))
+    with pytest.raises(TransitionError):
+        apply(record, approval(record, "arbiter"), at(4))

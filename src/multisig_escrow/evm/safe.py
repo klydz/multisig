@@ -204,6 +204,7 @@ class EvmChain:
     chain_id: int
     name: str
     safe: SafeAccount
+    token_allowlist: frozenset[EvmAddress] | None = None
 
     def __post_init__(self) -> None:
         chain_id = require_int(self.chain_id, "chain id", 1, MAX_UINT256)
@@ -213,6 +214,17 @@ class EvmChain:
         self.safe.validate()
         if chain_id != self.safe.chain_id:
             raise ValidationError("chain safe")
+        allowlist = self.token_allowlist
+        if allowlist is not None:
+            if not isinstance(allowlist, frozenset):
+                try:
+                    allowlist = frozenset(allowlist)
+                except TypeError as exc:
+                    raise ValidationError("token allowlist") from exc
+            for token in allowlist:
+                if not isinstance(token, EvmAddress) or token.is_zero():
+                    raise ValidationError("token allowlist")
+            object.__setattr__(self, "token_allowlist", allowlist)
         object.__setattr__(self, "chain_id", chain_id)
         object.__setattr__(self, "name", name)
 
@@ -230,6 +242,11 @@ class EvmChain:
             "chain_id": self.chain_id,
             "name": self.name,
             "safe": self.safe.to_canonical(),
+            "token_allowlist": (
+                None
+                if self.token_allowlist is None
+                else sorted(token.value for token in self.token_allowlist)
+            ),
         }
 
 

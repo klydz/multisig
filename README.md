@@ -45,6 +45,10 @@ Only these coins and chains are supported for now.
 
 Additional coins and chains will be added in future releases.
 
+## Role policy
+
+Normal release and refund proposals require the configured quorum. An arbiter approval is accepted only after a dispute is opened.
+
 ## Quick start
 
 The example assumes your application has already built `terms`, funding
