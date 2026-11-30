@@ -39,7 +39,7 @@ Only these coins and chains are supported for now.
 
 **Bitcoin:** BTC on P2WSH sortedmulti with an optional CSV refund. The descriptor helpers also support P2SH P2WSH for lower level integrations.
 
-**EVM:** ETH and application selected ERC20 on supported EVM chains with Safe v1.3.0 or v1.4.1.
+**EVM:** ETH and allowlisted ERC20 on supported EVM chains with Safe v1.3.0 or v1.4.1. The token address must be present in `EvmChain.token_allowlist`.
 
 **Monero:** XMR with experimental CLSAG 2 of 3 and optional pre signed `unlock_time` refund.
 
