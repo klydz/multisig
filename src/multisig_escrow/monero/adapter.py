@@ -87,7 +87,11 @@ def _bool(value: object, field: str) -> bool:
 
 def _hex(value: object, field: str) -> bytes:
     text = _str(value, field)
-    if len(text) != 64 or text.lower() != text:
+    if (
+        len(text) != 64
+        or text.lower() != text
+        or any(char not in "0123456789abcdef" for char in text)
+    ):
         raise ValidationError(f"{field} hex")
     try:
         return bytes.fromhex(text)
@@ -98,7 +102,7 @@ def _hex(value: object, field: str) -> bytes:
 def _enum(value: object, enum: Any, field: str) -> Any:
     try:
         return enum(_str(value, field))
-    except Exception as exc:
+    except (ValueError, TypeError) as exc:
         raise ValidationError(field) from exc
 
 
@@ -196,7 +200,12 @@ def _view(value: object) -> MoneroViewKeyPolicy:
 
 def _raw_hex(value: object, field: str) -> bytes:
     text = _str(value, field)
-    if not text or len(text) % 2 or text.lower() != text:
+    if (
+        not text
+        or len(text) % 2
+        or text.lower() != text
+        or any(char not in "0123456789abcdef" for char in text)
+    ):
         raise ValidationError(f"{field} hex")
     try:
         return bytes.fromhex(text)
@@ -283,7 +292,14 @@ class MoneroAdapter:
             for item in params.key_images
         ):
             raise SettlementError("key image tx")
-        outputs = [MoneroOutput(payout, terms.amount)]
+        if params.fee >= terms.amount:
+            raise SettlementError("plan fee")
+        if params.change > terms.amount - params.fee:
+            raise SettlementError("plan change")
+        primary = terms.amount - params.fee - params.change
+        if primary < 1:
+            raise SettlementError("plan amount")
+        outputs = [MoneroOutput(payout, primary)]
         if params.change:
             outputs.append(
                 MoneroOutput(
@@ -419,8 +435,8 @@ class MoneroAdapter:
             raise SettlementError("signed fee plan")
         if signed.unlock_time != plan.unlock_time:
             raise SettlementError("signed unlock")
-        plan_images = {item.key_image for item in plan.key_images}
-        signed_images = {item.key_image for item in signed.key_images}
+        plan_images = sorted(item.key_image for item in plan.key_images)
+        signed_images = sorted(item.key_image for item in signed.key_images)
         if plan_images != signed_images:
             raise SignatureError("signed key image")
         if len(signed.outputs) != len(plan.outputs):
@@ -483,9 +499,9 @@ class MoneroAdapter:
             raise VerificationError("crypto fee")
         if evidence.unlock_time != signed.unlock_time:
             raise VerificationError("crypto unlock")
-        if {item for item in evidence.key_images} != {
-            item.key_image for item in signed.key_images
-        }:
+        evidence_images = sorted(item for item in evidence.key_images)
+        signed_images = sorted(item.key_image for item in signed.key_images)
+        if evidence_images != signed_images:
             raise VerificationError("crypto key image")
         if len(evidence.outputs) != len(plan.output_bindings):
             raise VerificationError("crypto output count")
@@ -549,6 +565,7 @@ class MoneroAdapter:
             acknowledgement.key_image,
             acknowledgement.fee,
             acknowledgement.unlock_time,
+            acknowledgement.seller_id,
         )
         check_refund_acknowledgement(acknowledgement, seller.approval_key, context)
 
@@ -642,7 +659,7 @@ class MoneroAdapter:
         if len(plan.outputs) not in (1, 2):
             raise SettlementError("plan output count")
         primary = plan.outputs[0]
-        if primary.payout != payout or primary.amount != terms.amount:
+        if primary.payout != payout or primary.amount < 1:
             raise SettlementError("plan payout")
         if len(plan.outputs) == 2:
             change = plan.outputs[1]
@@ -651,6 +668,9 @@ class MoneroAdapter:
                 raise SettlementError("plan change")
         if not terms.fee_policy.min_fee <= plan.fee <= terms.fee_policy.max_fee:
             raise SettlementError("plan fee")
+        total = sum(item.amount for item in plan.outputs) + plan.fee
+        if total != terms.amount:
+            raise SettlementError("plan value")
         return plan
 
     def validate_plan(

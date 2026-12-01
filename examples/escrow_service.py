@@ -8,6 +8,7 @@ contact a chain.
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from multisig_escrow import (
@@ -20,10 +21,25 @@ from multisig_escrow import (
     EvmEscrow,
     FinalizedSettlement,
     MemoryStore,
+    SettlementProposal,
     SignerId,
+    StoreNotFoundError,
     SystemClock,
 )
+from multisig_escrow.bitcoin import (
+    BitcoinFundingEvidence,
+    BtcRefundParams,
+    BtcReleaseParams,
+    PsbtApproval,
+)
 from multisig_escrow.core import EvidenceContext
+from multisig_escrow.evm import (
+    EvmRefundParams,
+    EvmReleaseParams,
+    SafeApproval,
+    SafeFundingEvidence,
+)
+from multisig_escrow.fsm.tokens import VerifiedSettlement
 from multisig_escrow.monero import (
     MoneroApproval,
     MoneroCryptoVerifier,
@@ -51,7 +67,6 @@ class EscrowService:
         self.clock = SystemClock() if clock is None else clock
         self._monero_terms: dict[bytes, MoneroTerms] = {}
 
-    # --- Bitcoin ---------------------------------------------------------
 
     def create_bitcoin(self, terms: EscrowTerms) -> EscrowId:
         escrow = BitcoinEscrow.create(terms, store=self.store, clock=self.clock)
@@ -63,7 +78,7 @@ class EscrowService:
     def fund_bitcoin(
         self,
         escrow_id: EscrowId,
-        evidence: object,
+        evidence: BitcoinFundingEvidence,
         context: EvidenceContext | None = None,
     ) -> EscrowRecord:
         return self.load_bitcoin(escrow_id).fund(evidence, context)
@@ -72,22 +87,22 @@ class EscrowService:
         self,
         escrow_id: EscrowId,
         proposer: SignerId,
-        params: object,
-    ) -> object:
+        params: BtcReleaseParams,
+    ) -> SettlementProposal:
         return self.load_bitcoin(escrow_id).propose_release(proposer, params)
 
     def propose_refund_bitcoin(
         self,
         escrow_id: EscrowId,
         proposer: SignerId,
-        params: object,
-    ) -> object:
+        params: BtcRefundParams,
+    ) -> SettlementProposal:
         return self.load_bitcoin(escrow_id).propose_refund(proposer, params)
 
     def approve_bitcoin(
         self,
         escrow_id: EscrowId,
-        signed: object,
+        signed: PsbtApproval | str,
         context: EvidenceContext | None = None,
     ) -> EscrowRecord:
         return self.load_bitcoin(escrow_id).approve(signed, context)
@@ -125,7 +140,6 @@ class EscrowService:
     def abandon_bitcoin(self, escrow_id: EscrowId, actor: SignerId) -> EscrowRecord:
         return self.load_bitcoin(escrow_id).abandon(actor)
 
-    # --- EVM -------------------------------------------------------------
 
     def create_evm(self, terms: EscrowTerms) -> EscrowId:
         escrow = EvmEscrow.create(terms, store=self.store, clock=self.clock)
@@ -137,7 +151,7 @@ class EscrowService:
     def fund_evm(
         self,
         escrow_id: EscrowId,
-        evidence: object,
+        evidence: SafeFundingEvidence,
         context: EvidenceContext,
     ) -> EscrowRecord:
         return self.load_evm(escrow_id).fund(evidence, context)
@@ -146,22 +160,22 @@ class EscrowService:
         self,
         escrow_id: EscrowId,
         proposer: SignerId,
-        params: object,
-    ) -> object:
+        params: EvmReleaseParams,
+    ) -> SettlementProposal:
         return self.load_evm(escrow_id).propose_release(proposer, params)
 
     def propose_refund_evm(
         self,
         escrow_id: EscrowId,
         proposer: SignerId,
-        params: object,
-    ) -> object:
+        params: EvmRefundParams,
+    ) -> SettlementProposal:
         return self.load_evm(escrow_id).propose_refund(proposer, params)
 
     def approve_evm(
         self,
         escrow_id: EscrowId,
-        signed: object,
+        signed: SafeApproval | bytes,
         context: EvidenceContext | None = None,
     ) -> EscrowRecord:
         return self.load_evm(escrow_id).approve(signed, context)
@@ -199,16 +213,36 @@ class EscrowService:
     def abandon_evm(self, escrow_id: EscrowId, actor: SignerId) -> EscrowRecord:
         return self.load_evm(escrow_id).abandon(actor)
 
-    # --- Monero ----------------------------------------------------------
+
+    @staticmethod
+    def _monero_terms_key(escrow_id: EscrowId) -> bytes:
+        return hashlib.sha256(
+            b"multisig.example.monero-terms.v1" + escrow_id.value
+        ).digest()
+
+    def _cached_monero_terms(self, escrow_id: EscrowId) -> MoneroTerms | None:
+        try:
+            value = self.store.load_payload(
+                escrow_id,
+                self._monero_terms_key(escrow_id),
+            )
+        except StoreNotFoundError:
+            return self._monero_terms.get(escrow_id.value)
+        if not isinstance(value, MoneroTerms):
+            raise KeyError("monero terms are not available")
+        return value
 
     def create_monero(self, terms: MoneroTerms, **kwargs: Any) -> EscrowId:
-        escrow = MoneroEscrow.create(
-            terms,
-            store=self.store,
-            clock=self.clock,
-            **kwargs,
-        )
+        options: dict[str, Any] = dict(kwargs)
+        options.setdefault("store", self.store)
+        options.setdefault("clock", self.clock)
+        escrow = MoneroEscrow.create(terms, **options)
         self._monero_terms[escrow.terms.escrow_id.value] = terms
+        self.store.save_payload(
+            escrow.terms.escrow_id,
+            self._monero_terms_key(escrow.terms.escrow_id),
+            terms,
+        )
         return escrow.terms.escrow_id
 
     def load_monero(
@@ -216,11 +250,20 @@ class EscrowService:
         escrow_id: EscrowId,
         terms: MoneroTerms | None = None,
     ) -> MoneroEscrow:
-        actual = terms or self._monero_terms.get(escrow_id.value)
+        cached = self._cached_monero_terms(escrow_id)
+        actual = cached if terms is None else terms
         if actual is None:
             raise KeyError("monero terms are not available")
+        if cached is not None and cached.terms_hash != actual.terms_hash:
+            raise ValueError("monero terms mismatch")
+        escrow = MoneroEscrow.load(escrow_id, actual, self.store, self.clock)
         self._monero_terms[escrow_id.value] = actual
-        return MoneroEscrow.load(escrow_id, actual, self.store, self.clock)
+        self.store.save_payload(
+            escrow_id,
+            self._monero_terms_key(escrow_id),
+            actual,
+        )
+        return escrow
 
     def fund_monero(
         self,
@@ -272,7 +315,7 @@ class EscrowService:
         verifier: MoneroCryptoVerifier | None = None,
         *,
         settlement_verifier: MoneroSettlementVerifier | None = None,
-    ) -> object:
+    ) -> VerifiedSettlement:
         return self.load_monero(escrow_id).verify_settlement(
             signed,
             ring,
@@ -299,7 +342,7 @@ class EscrowService:
     def mark_broadcast_monero(
         self,
         escrow_id: EscrowId,
-        token: object,
+        token: VerifiedSettlement,
         signed: MoneroSignedTxSet,
         ring: MoneroRingContext,
         verifier: MoneroCryptoVerifier | None = None,
@@ -307,7 +350,7 @@ class EscrowService:
         settlement_verifier: MoneroSettlementVerifier | None = None,
     ) -> EscrowRecord:
         return self.load_monero(escrow_id).mark_broadcast(
-            token,  # type: ignore[arg-type]
+            token,
             signed,
             ring,
             verifier,
@@ -323,7 +366,6 @@ class EscrowService:
     ) -> EscrowRecord:
         return self.load_monero(escrow_id).confirm(txid, confirmations, block_height)
 
-    # --- Common ----------------------------------------------------------
 
     def record(self, escrow_id: EscrowId) -> EscrowRecord:
         return self.store.load(escrow_id)

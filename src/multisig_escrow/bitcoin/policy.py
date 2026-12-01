@@ -8,13 +8,15 @@ from ..core.validation import require_bool, require_int, require_sequence
 from .descriptor import (
     build_multisig_descriptor,
     descriptor_address,
-    descriptor_checksum,
     descriptor_redeem_script,
     descriptor_script_pubkey,
     descriptor_witness_script,
     witness_script_address,
     witness_script_redeem_script,
     witness_script_script_pubkey,
+)
+from .descriptor import (
+    descriptor_checksum as compute_descriptor_checksum,
 )
 from .keys import BitcoinChain, BitcoinNetwork, BtcSigner, network_data
 from .timelock import TimelockRefund, build_timelock_script
@@ -85,13 +87,13 @@ class BitcoinPolicy:
         body = self.descriptor_body()
         if body is None:
             return None
-        return f"{body}#{descriptor_checksum(body)}"
+        return f"{body}#{compute_descriptor_checksum(body)}"
 
     def descriptor_checksum(self) -> str | None:
         body = self.descriptor_body()
         if body is None:
             return None
-        return descriptor_checksum(body)
+        return compute_descriptor_checksum(body)
 
     def timelock_signer(self) -> BtcSigner:
         timelock = self.timelock

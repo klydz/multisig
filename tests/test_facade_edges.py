@@ -339,12 +339,17 @@ def test_evm_broadcast_log_shapes() -> None:
     from multisig_escrow.evm.verify import EXECUTION_SUCCESS_TOPIC
 
     log96 = EXECUTION_SUCCESS_TOPIC + log64
-    for log in (log64, log96):
-        assert adapter.verify_broadcast(
+    assert adapter.verify_broadcast(
+        wrapper,
+        BroadcastEvidence(b"\x33" * 32, final.payload_hash, safe_execution_log=log96),
+        escrow.terms,
+    ).txid == b"\x33" * 32
+    with pytest.raises(VerificationError):
+        adapter.verify_broadcast(
             wrapper,
-            BroadcastEvidence(b"\x33" * 32, final.payload_hash, safe_execution_log=log),
+            BroadcastEvidence(b"\x33" * 32, final.payload_hash, safe_execution_log=log64),
             escrow.terms,
-        ).txid == b"\x33" * 32
+        )
     with pytest.raises(VerificationError):
         adapter.verify_broadcast(
             wrapper,

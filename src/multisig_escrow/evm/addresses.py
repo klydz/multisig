@@ -25,7 +25,7 @@ class EvmAddress:
         if not text.startswith("0x"):
             raise ValidationError("address prefix")
         body = text[2:]
-        if not body or any(char not in _HEX for char in body):
+        if any(char not in _HEX for char in body):
             raise ValidationError("address hex")
         try:
             checksum = cast(str, to_checksum_address(text))

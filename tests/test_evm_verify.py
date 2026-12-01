@@ -9,6 +9,7 @@ from eth_keys import keys
 from eth_utils.crypto import keccak
 
 from multisig_escrow.core import VerificationError
+from multisig_escrow.core.errors import ValidationError
 from multisig_escrow.evm import (
     Eip712Domain,
     Erc20Asset,
@@ -491,13 +492,17 @@ def test_verifier_independence(monkeypatch) -> None:
 def test_plan_type_and_address_edges() -> None:
     setup = native_setup()
     plan = setup.plan
-    expect_fail(replace(plan, to="recipient"), setup.calldata, setup.approvals)  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        replace(plan, to="recipient")  # type: ignore[arg-type]
     broken = EvmAddress.parse(PAYOUT.value)
     object.__setattr__(broken, "value", "bad")
     expect_fail(replace(plan, to=broken), setup.calldata, setup.approvals)
-    expect_fail(replace(plan, safe=object()), setup.calldata, setup.approvals)  # type: ignore[arg-type]
-    expect_fail(replace(plan, asset=object()), setup.calldata, setup.approvals)  # type: ignore[arg-type]
-    expect_fail(replace(plan, safe_tx=object()), setup.calldata, setup.approvals)  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        replace(plan, safe=object())  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        replace(plan, asset=object())  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        replace(plan, safe_tx=object())  # type: ignore[arg-type]
 
     safe = setup.plan.safe
     object.__setattr__(safe, "owners", "owners")
@@ -512,7 +517,8 @@ def test_erc20_plan_edges() -> None:
     setup = erc20_setup()
     plan = setup.plan
     other_chain = replace(plan.asset, chain_id=2)  # type: ignore[arg-type]
-    expect_fail(replace(plan, asset=other_chain), setup.calldata, setup.approvals)
+    with pytest.raises(ValidationError):
+        replace(plan, asset=other_chain)
     zero_token = Erc20Asset(1, TOKEN, "USDC", 6)
     object.__setattr__(zero_token, "address", ZERO)
     expect_fail(replace(plan, asset=zero_token), setup.calldata, setup.approvals)

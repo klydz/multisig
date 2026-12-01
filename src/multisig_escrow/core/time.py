@@ -35,10 +35,12 @@ def from_iso(value: str) -> datetime:
     if type(value) is not str:
         raise ValidationError("time str")
     try:
-        stamp = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+        stamp = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
     except ValueError as exc:
         raise ValidationError("time format") from exc
-    return stamp.replace(tzinfo=UTC)
+    if stamp.strftime("%Y-%m-%dT%H:%M:%SZ") != value:
+        raise ValidationError("time format")
+    return stamp
 
 
 def require_horizon(

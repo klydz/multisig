@@ -14,7 +14,6 @@ from .verify import (
     _check_timelock_maturity,
     _expected_sequence,
     _signature_requirements,
-    _strict_der,
     expected_outputs,
     reconstruct_redeem_script,
     reconstruct_witness_script,
@@ -77,6 +76,18 @@ def _weight(tx: Transaction) -> tuple[int, int]:
     return weight, (weight + 3) // 4
 
 
+def _resolve_policy(
+    plan: BitcoinSettlementPlan,
+    required_approvers: frozenset[SignerId] | None,
+    approver_threshold: int | None,
+) -> tuple[frozenset[SignerId] | None, int | None]:
+    if required_approvers is None and plan.required_approvers is not None:
+        required_approvers = plan.required_approvers
+        if approver_threshold is None:
+            approver_threshold = plan.approver_threshold
+    return required_approvers, approver_threshold
+
+
 def finalize_psbt(
     plan: BitcoinSettlementPlan,
     psbt_base64: str,
@@ -86,13 +97,19 @@ def finalize_psbt(
     arbiter_required: bool = False,
     arbiter_ids: frozenset[SignerId] | None = None,
 ) -> FinalizedBitcoinSettlement:
+    required_approvers, approver_threshold = _resolve_policy(
+        plan,
+        required_approvers,
+        approver_threshold,
+    )
+    arbiters = frozenset() if arbiter_ids is None else arbiter_ids
     verification = verify_psbt(
         psbt_base64,
         plan,
         required_approvers=required_approvers,
         approver_threshold=approver_threshold,
         arbiter_required=arbiter_required,
-        arbiter_ids=frozenset() if arbiter_ids is None else arbiter_ids,
+        arbiter_ids=arbiters,
     )
     if not verification.quorum:
         raise SignatureError("quorum")
@@ -101,10 +118,26 @@ def finalize_psbt(
     except Exception as exc:
         raise VerificationError("psbt parse") from exc
     tx = Transaction.parse(psbt.tx.serialize())
-    _, threshold = _signature_requirements(plan)
+    required_keys: set[bytes] = set()
+    required_ids = required_approvers or frozenset()
+    for signer in plan.policy.signers:
+        if signer.signer_id in required_ids:
+            required_keys.add(signer.public_key())
+    keys, threshold = _signature_requirements(plan)
     for index, inp in enumerate(psbt.inputs):
         items = sorted(inp.partial_sigs.items(), key=lambda item: item[0].sec())
-        chosen = items[:threshold]
+        if plan.path is SettlementPath.TIMELOCK:
+            refund_key = next(iter(keys))
+            chosen = [item for item in items if item[0].sec() == refund_key]
+        elif required_keys:
+            preferred = [item for item in items if item[0].sec() in required_keys]
+            rest = [item for item in items if item[0].sec() not in required_keys]
+            chosen = sorted(
+                preferred[:threshold] + rest[: max(0, threshold - len(preferred))],
+                key=lambda item: item[0].sec(),
+            )
+        else:
+            chosen = items[:threshold]
         signatures = [sig for _, sig in chosen]
         if plan.path is SettlementPath.TIMELOCK:
             if len(signatures) != 1:
@@ -119,7 +152,14 @@ def finalize_psbt(
         else:
             tx.vin[index].script_sig = _push_redeem(verification.redeem_script)
     raw = cast(bytes, tx.serialize())
-    return verify_final_transaction(raw, plan)
+    return verify_final_transaction(
+        raw,
+        plan,
+        required_approvers=required_approvers,
+        approver_threshold=approver_threshold,
+        arbiter_required=arbiter_required,
+        arbiter_ids=arbiters,
+    )
 
 
 def verify_final_transaction(
@@ -189,10 +229,6 @@ def verify_final_transaction(
                     1,
                 ),
             )
-            try:
-                _strict_der(signature[:-1])
-            except SignatureError:
-                raise
             _check_signature(refund_key, signature, digest)
             selected.append(refund_key)
             continue
@@ -212,10 +248,6 @@ def verify_final_transaction(
         )
         cursor = 0
         for signature in signatures:
-            try:
-                _strict_der(signature[:-1])
-            except SignatureError:
-                raise
             while cursor < len(expected_keys):
                 key = expected_keys[cursor]
                 cursor += 1
@@ -227,6 +259,13 @@ def verify_final_transaction(
                 break
             else:
                 raise SignatureError("witness signer")
+    required_approvers, approver_threshold = _resolve_policy(
+        plan,
+        required_approvers,
+        approver_threshold,
+    )
+    if arbiter_required and required_approvers is None:
+        raise VerificationError("approvers")
     if required_approvers is not None:
         threshold_active = (
             len(required_approvers) if approver_threshold is None else approver_threshold

@@ -409,7 +409,7 @@ def _decode_exec(calldata: object) -> _DecodedExec:
     )
 
 
-def _check_decoded(decoded: _DecodedExec, plan: SafeTransferPlan, expected: _Expected) -> None:
+def _check_decoded(decoded: _DecodedExec, expected: _Expected) -> None:
     if decoded.operation != 0:
         _fail("operation")
     if (
@@ -684,7 +684,7 @@ def verify_safe_transfer(
         if plan.arbiter_owners is not None:
             arbiter_owners = plan.arbiter_owners
     decoded = _decode_exec(calldata)
-    _check_decoded(decoded, plan, expected)
+    _check_decoded(decoded, expected)
     recomputed = _digest(
         expected.safe,
         decoded.to,

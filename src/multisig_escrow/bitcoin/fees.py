@@ -43,10 +43,10 @@ class BitcoinFeePolicy(FeePolicy):
             raise ValidationError("fee missing")
         FeePolicy.__init__(
             self,
-            minimum,
-            maximum,
-            max_fee_rate_sat_vb,
-            min_fee_rate_sat_vb,
+            min_fee=minimum,
+            max_fee=maximum,
+            max_fee_rate_sat_vb=max_fee_rate_sat_vb,
+            min_fee_rate_sat_vb=min_fee_rate_sat_vb,
         )
 
     def __post_init__(self) -> None:
@@ -170,7 +170,7 @@ def vsize_bounds(
     else:
         try:
             scripts = tuple(cast(Any, output_scripts))
-        except Exception as exc:
+        except TypeError as exc:
             raise ValidationError("output scripts") from exc
     if not 1 <= len(scripts) <= 100:
         raise ValidationError("output count")
@@ -198,7 +198,8 @@ def vsize_bounds(
         else:
             stack += 1
             stack += signatures * (1 + signature_size)
-            stack += 2
+            if policy.timelock is not None:
+                stack += 2
         stack += _varint_size(len(witness_script)) + len(witness_script)
         return 2 + count * stack
 

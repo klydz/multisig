@@ -39,6 +39,8 @@ class MoneroSigner:
             raise ValidationError("public spend key zero")
         if not isinstance(self.approval_key, MoneroApprovalKey):
             raise ValidationError("approval key")
+        if self.approval_key.value == key:
+            raise ValidationError("approval key spend key")
         object.__setattr__(self, "public_spend_key", key)
 
     def to_canonical(self) -> dict[str, object]:

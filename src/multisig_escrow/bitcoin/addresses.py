@@ -50,8 +50,11 @@ def address_to_script(address: str, network: BitcoinNetwork) -> bytes:
 def script_to_address(script_pubkey: bytes, network: BitcoinNetwork) -> str:
     data = network_data(network)
     raw = require_bytes(script_pubkey, "script pubkey", minimum=1, maximum=10000)
-    script = Script(raw)
-    kind = script.script_type()
+    try:
+        script = Script(raw)
+        kind = script.script_type()
+    except Exception as exc:
+        raise ValidationError("script format") from exc
     if kind not in _ADDRESS_TYPES:
         raise ValidationError("script type")
     address = cast(str, script.address(data))

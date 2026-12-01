@@ -19,9 +19,17 @@ from multisig_escrow.fsm.tokens import (
     _issue_settlement,
 )
 
+_BINDING: dict[str, object] = {
+    "chain_hash": b"\x10" * 32,
+    "adapter_id": "test",
+    "adapter_version": "1",
+    "asset_hash": b"\x11" * 32,
+}
+
 
 def _funding() -> VerifiedFunding:
-    return _issue_funding(
+    return _issue_funding(**_BINDING,
+
         escrow_id=EscrowId(b"\x01" * 32),
         terms_hash=b"\x02" * 32,
         target_hash=b"\x03" * 32,
@@ -65,7 +73,8 @@ def test_tokens_block_replace_copy_and_pickle() -> None:
 
 
 def test_issue_tokens() -> None:
-    approval = _issue_approval(
+    approval = _issue_approval(**_BINDING,
+
         escrow_id=EscrowId(b"\x01" * 32),
         terms_hash=b"\x02" * 32,
         proposal_id=ProposalId(b"\x03" * 32),
@@ -74,7 +83,8 @@ def test_issue_tokens() -> None:
         signature_hash=b"\x05" * 32,
     )
     approval.assert_valid()
-    broadcast = _issue_broadcast(
+    broadcast = _issue_broadcast(**_BINDING,
+
         escrow_id=EscrowId(b"\x01" * 32),
         terms_hash=b"\x02" * 32,
         proposal_id=ProposalId(b"\x03" * 32),
@@ -83,7 +93,8 @@ def test_issue_tokens() -> None:
         raw_tx_hash=None,
     )
     broadcast.assert_valid()
-    settlement = _issue_settlement(
+    settlement = _issue_settlement(**_BINDING,
+
         escrow_id=EscrowId(b"\x01" * 32),
         terms_hash=b"\x02" * 32,
         proposal_id=ProposalId(b"\x03" * 32),
@@ -121,12 +132,14 @@ def test_issue_funding_rejects_bad_fields() -> None:
         values = dict(base)
         values.update(change)
         with pytest.raises((ValidationError, VerificationError)):
-            _issue_funding(**values)  # type: ignore[arg-type]
+            _issue_funding(**_BINDING,
+        **values)  # type: ignore[arg-type]
 
 
 def test_issue_other_tokens_rejects_bad_fields() -> None:
     with pytest.raises((ValidationError, VerificationError)):
-        _issue_approval(
+        _issue_approval(**_BINDING,
+
             escrow_id=b"\x01" * 32,  # type: ignore[arg-type]
             terms_hash=b"\x02" * 32,
             proposal_id=ProposalId(b"\x03" * 32),
@@ -135,7 +148,8 @@ def test_issue_other_tokens_rejects_bad_fields() -> None:
             signature_hash=b"\x05" * 32,
         )
     with pytest.raises((ValidationError, VerificationError)):
-        _issue_broadcast(
+        _issue_broadcast(**_BINDING,
+
             escrow_id=EscrowId(b"\x01" * 32),
             terms_hash=b"\x02" * 32,
             proposal_id=ProposalId(b"\x03" * 32),
@@ -144,7 +158,8 @@ def test_issue_other_tokens_rejects_bad_fields() -> None:
             raw_tx_hash=b"\x07",
         )
     with pytest.raises((ValidationError, VerificationError)):
-        _issue_settlement(
+        _issue_settlement(**_BINDING,
+
             escrow_id=EscrowId(b"\x01" * 32),
             terms_hash=b"\x02" * 32,
             proposal_id=ProposalId(b"\x03" * 32),
@@ -165,7 +180,8 @@ def test_tokens_block_deepcopy_and_copy_replace() -> None:
 
 
 def test_all_tokens_detect_tampering() -> None:
-    approval = _issue_approval(
+    approval = _issue_approval(**_BINDING,
+
         escrow_id=EscrowId(b"\x01" * 32),
         terms_hash=b"\x02" * 32,
         proposal_id=ProposalId(b"\x03" * 32),
@@ -173,7 +189,8 @@ def test_all_tokens_detect_tampering() -> None:
         payload_hash=b"\x04" * 32,
         signature_hash=b"\x05" * 32,
     )
-    broadcast = _issue_broadcast(
+    broadcast = _issue_broadcast(**_BINDING,
+
         escrow_id=EscrowId(b"\x01" * 32),
         terms_hash=b"\x02" * 32,
         proposal_id=ProposalId(b"\x03" * 32),
@@ -181,7 +198,8 @@ def test_all_tokens_detect_tampering() -> None:
         txid=b"\x06" * 32,
         raw_tx_hash=None,
     )
-    settlement = _issue_settlement(
+    settlement = _issue_settlement(**_BINDING,
+
         escrow_id=EscrowId(b"\x01" * 32),
         terms_hash=b"\x02" * 32,
         proposal_id=ProposalId(b"\x03" * 32),
@@ -215,7 +233,8 @@ def test_issue_approval_bad_types() -> None:
         }
         values.update(change)
         with pytest.raises(VerificationError):
-            _issue_approval(**values)  # type: ignore[arg-type]
+            _issue_approval(**_BINDING,
+        **values)  # type: ignore[arg-type]
 
 
 def test_issue_broadcast_and_settlement_bad_types() -> None:

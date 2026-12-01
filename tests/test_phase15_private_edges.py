@@ -67,8 +67,9 @@ def test_evm_transaction_and_state_helpers() -> None:
     address = EvmAddress.parse("0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed")
     with pytest.raises(ValidationError):
         EvmTransaction(EvmAddress.zero(), 0, b"")
+    assert EvmTransaction(address, 0, b"x" * (64 * 1024 + 1))
     with pytest.raises(ValidationError):
-        EvmTransaction(address, 0, b"x" * (64 * 1024 + 1))
+        EvmTransaction(address, 0, b"x" * (64 * 1024 + 65_000 + 4097))
     with pytest.raises(ValidationError):
         EvmTransaction(address, 0, b"", gas=0)
     assert EvmTransaction(address, 0, b"").to_canonical()["value"] == 0
@@ -169,7 +170,8 @@ def test_settlement_record_optional_policy() -> None:
     record = fsm_fakes.released()
     assert record.settlement is not None
     broken = replace(record.settlement, policy=None, approver_ids=())
-    check(replace(record, settlement=broken))
+    with pytest.raises(StateError):
+        check(replace(record, settlement=broken))
     with pytest.raises(StateError):
         _confirm(
             replace(fsm_fakes.broadcast_record(), proposal=None),

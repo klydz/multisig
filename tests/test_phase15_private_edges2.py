@@ -12,6 +12,7 @@ from multisig_escrow import (
     QuorumPolicy,
     SignatureError,
     SignerId,
+    StateError,
     Status,
     TermsError,
     ValidationError,
@@ -256,10 +257,8 @@ def test_serialize_null_sections_and_approvals() -> None:
     assert released.settlement is not None
     settlement = replace(released.settlement, policy=None, approver_ids=())
     released = replace(released, settlement=settlement)
-    assert (
+    with pytest.raises(StateError):
         EscrowRecord.from_json(released.to_json(), _DummyPayload(released.terms))
-        == released
-    )
 
 
 def test_invariant_callable_hashes_and_disabled_arbiter() -> None:

@@ -71,6 +71,14 @@ class EvidenceContext:
         object.__setattr__(self, "now", require_seconds(self.now, "evidence now"))
         if self.tip is not None and not isinstance(self.tip, ChainTip):
             raise ValidationError("evidence tip")
+        if self.data is not None:
+            from .codec import canonical_json
+            from .errors import CodecError
+
+            try:
+                canonical_json(self.data)
+            except CodecError as exc:
+                raise ValidationError("evidence data") from exc
 
     def to_canonical(self) -> dict[str, object]:
         return {
@@ -139,6 +147,7 @@ class ResidualRiskDeclaration:
     control: str
     owner: str
     applies_to: tuple[str, ...]
+    requires_chain_state: bool = False
 
     def __post_init__(self) -> None:
         risk_id = require_str(self.risk_id, "risk id", 2, 16, True)
@@ -158,6 +167,11 @@ class ResidualRiskDeclaration:
         for item in items:
             out.append(require_str(item, "risk scope", 1, 64, True))
         object.__setattr__(self, "applies_to", tuple(out))
+        object.__setattr__(
+            self,
+            "requires_chain_state",
+            require_bool(self.requires_chain_state, "risk state"),
+        )
 
     def to_canonical(self) -> dict[str, object]:
         return {
@@ -168,6 +182,7 @@ class ResidualRiskDeclaration:
             "control": self.control,
             "owner": self.owner,
             "applies_to": list(self.applies_to),
+            "requires_chain_state": self.requires_chain_state,
         }
 
 
@@ -226,6 +241,7 @@ class AdapterManifest:
             seen.add(risk.risk_id)
             out.append(risk)
         object.__setattr__(self, "residual_risks", tuple(out))
+        self.validate()
 
     def validate(self) -> None:
         if self.capabilities.funding is VerificationCapability.FULL_OFFLINE:
@@ -234,14 +250,15 @@ class AdapterManifest:
                 or self.capabilities.requires_account_proof
             ):
                 raise ConformanceError("capability funding")
-            for risk in self.residual_risks:
-                if "state required" in risk.why_remains.lower():
-                    raise ConformanceError("capability risk")
-        if (
-            self.capabilities.settlement is VerificationCapability.FULL_OFFLINE
-            and self.capabilities.requires_account_proof
-        ):
-            raise ConformanceError("capability settlement")
+            if any(risk.requires_chain_state for risk in self.residual_risks):
+                raise ConformanceError("capability risk")
+        if self.capabilities.settlement is VerificationCapability.FULL_OFFLINE:
+            if (
+                self.capabilities.requires_account_proof
+                or self.capabilities.requires_view_key_attestation
+                or self.capabilities.requires_fresh_context
+            ):
+                raise ConformanceError("capability settlement")
 
     def to_canonical(self) -> dict[str, object]:
         return {

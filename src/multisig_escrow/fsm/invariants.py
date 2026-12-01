@@ -48,10 +48,18 @@ def _proposal_shape(record: EscrowRecord, proposal: Proposal) -> None:
     )
     if proposal.proposal_id != expected_id:
         _fail("proposal id")
-    if proposal.amount != terms.amount:
+    if terms.chain.kind == "monero":
+        if proposal.amount > terms.amount:
+            _fail("proposal amount")
+    elif proposal.amount != terms.amount:
         _fail("proposal amount")
     if not terms.fee_policy.min_fee <= proposal.fee <= terms.fee_policy.max_fee:
         _fail("proposal fee")
+    if (
+        record.funding is not None
+        and proposal.amount + proposal.fee > record.funding.amount
+    ):
+        _fail("proposal funding")
     if proposal.action is SettlementAction.RELEASE:
         if proposal.origin_status not in {Status.FUNDED, Status.DISPUTED}:
             _fail("release origin")
@@ -135,19 +143,36 @@ def _quorum(record: EscrowRecord, proposal: Proposal) -> bool:
 def _time_order(record: EscrowRecord) -> None:
     if record.updated_at < record.created_at:
         _fail("record time")
-    if record.funding is not None and record.funding.observed_at > record.updated_at:
-        _fail("funding time")
-    if record.dispute is not None and record.dispute.opened_at > record.updated_at:
-        _fail("dispute time")
-    if record.proposal is not None and record.proposal.created_at > record.updated_at:
-        _fail("proposal time")
+    if record.funding is not None:
+        if record.funding.observed_at > record.updated_at:
+            _fail("funding time")
+        if record.funding.observed_at < record.created_at:
+            _fail("funding time")
+    if record.dispute is not None:
+        if record.dispute.opened_at > record.updated_at:
+            _fail("dispute time")
+        if record.dispute.opened_at < record.created_at:
+            _fail("dispute time")
+    if record.proposal is not None:
+        if record.proposal.created_at > record.updated_at:
+            _fail("proposal time")
+        if record.proposal.created_at < record.created_at:
+            _fail("proposal time")
     for approval in record.approvals:
         if approval.approved_at > record.updated_at:
             _fail("approval time")
-    if record.broadcast is not None and record.broadcast.broadcast_at > record.updated_at:
-        _fail("broadcast time")
-    if record.settlement is not None and record.settlement.settled_at > record.updated_at:
-        _fail("settlement time")
+        if approval.approved_at < record.created_at:
+            _fail("approval time")
+    if record.broadcast is not None:
+        if record.broadcast.broadcast_at > record.updated_at:
+            _fail("broadcast time")
+        if record.broadcast.broadcast_at < record.created_at:
+            _fail("broadcast time")
+    if record.settlement is not None:
+        if record.settlement.settled_at > record.updated_at:
+            _fail("settlement time")
+        if record.settlement.settled_at < record.created_at:
+            _fail("settlement time")
 
 
 def check(record: EscrowRecord) -> None:
@@ -195,6 +220,8 @@ def check(record: EscrowRecord) -> None:
         if record.approvals:
             _fail("disputed approvals")
     if record.status is Status.EXPIRED:
+        if record.dispute is not None:
+            _fail("expired dispute")
         if (
             record.proposal is not None
             or record.broadcast is not None
@@ -259,19 +286,21 @@ def check(record: EscrowRecord) -> None:
             and settlement.block_height < record.funding.block_height
         ):
             _fail("settlement height")
-        if settlement.policy is not None:
-            allowed = {item.value for item in settlement.policy.allowed}
-            approvers = {item.value for item in settlement.approver_ids}
-            if len(approvers) < settlement.policy.threshold or not approvers <= allowed:
-                _fail("settlement quorum")
-            if (
-                settlement.origin_status is Status.DISPUTED
-                and record.terms.dispute_policy.arbiter_required
-                and not approvers.intersection(
-                    {item.value for item in record.terms.dispute_policy.arbiter_ids}
-                )
-            ):
-                _fail("settlement arbiter")
+        policy = settlement.policy
+        if policy is None:
+            _fail("settlement policy")
+        allowed = {item.value for item in policy.allowed}
+        approvers = {item.value for item in settlement.approver_ids}
+        if len(approvers) < policy.threshold or not approvers <= allowed:
+            _fail("settlement quorum")
+        if (
+            settlement.origin_status is Status.DISPUTED
+            and record.terms.dispute_policy.arbiter_required
+            and not approvers.intersection(
+                {item.value for item in record.terms.dispute_policy.arbiter_ids}
+            )
+        ):
+            _fail("settlement arbiter")
     elif record.broadcast is not None or record.settlement is not None:
         _fail("settlement state")
     if record.funding is not None:

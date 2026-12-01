@@ -21,17 +21,17 @@ _MAX_DEPTH = 255
 _ESCROW_INDEX_DOMAIN = b"multisig.bitcoin.escrow-index.v1"
 
 
-def escrow_derivation_index(escrow_id: EscrowId) -> int:
-    """Return the deterministic non-hardened child index for an escrow.
-
-    The index is mixed into every signer derivation path so that two escrows
-    with identical signer keys do not share a funding address.
-    """
-
+def escrow_derivation_path(escrow_id: EscrowId) -> tuple[int, int]:
     if not isinstance(escrow_id, EscrowId):
         raise ValidationError("escrow id")
     digest = hashlib.sha256(_ESCROW_INDEX_DOMAIN + escrow_id.value).digest()
-    return int.from_bytes(digest[:4], "big") & 0x7FFFFFFF
+    first = int.from_bytes(digest[:4], "big") & 0x7FFFFFFF
+    second = int.from_bytes(digest[4:8], "big") & 0x7FFFFFFF
+    return first, second
+
+
+def escrow_derivation_index(escrow_id: EscrowId) -> int:
+    return escrow_derivation_path(escrow_id)[0]
 
 
 class BitcoinNetwork(StrEnum):
@@ -105,7 +105,7 @@ def _parse_path(value: str, field: str, allow_hardened: bool) -> tuple[int, ...]
         hardened = part.endswith("'") or part.endswith("h")
         if hardened:
             part = part[:-1]
-        if not part.isdigit():
+        if not part.isascii() or not part.isdigit():
             raise ValidationError(f"{field} format")
         index = int(part)
         if index >= _HARDENED:
@@ -134,7 +134,7 @@ def _parse_xpub(xpub: str, network: BitcoinNetwork) -> Any:
     text = require_str(xpub, "xpub", 100, 120, True)
     try:
         key = bip32.HDKey.from_base58(text)
-    except Exception as exc:
+    except (ValueError, TypeError) as exc:
         raise ValidationError("xpub format") from exc
     if key.is_private:
         raise ValidationError("xpub private")
@@ -165,6 +165,8 @@ class BtcSigner:
         key = _parse_xpub(self.xpub, self.network)
         if key.depth + len(derive) > _MAX_DEPTH:
             raise ValidationError("path depth")
+        if origin and key.depth != len(origin):
+            raise ValidationError("origin path depth")
         if not origin and self.fingerprint != key.my_fingerprint:
             raise ValidationError("fingerprint")
 
@@ -221,5 +223,6 @@ __all__ = [
     "BitcoinNetwork",
     "BtcSigner",
     "escrow_derivation_index",
+    "escrow_derivation_path",
     "network_data",
 ]

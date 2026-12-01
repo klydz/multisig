@@ -26,7 +26,9 @@ def make_proposal_id(
     raw = (
         escrow_id.value
         + terms_hash
+        + len(action.value).to_bytes(4, "big")
         + action.value.encode("ascii")
+        + len(path.value).to_bytes(4, "big")
         + path.value.encode("ascii")
         + payload_hash
     )
@@ -109,6 +111,15 @@ class Proposal:
         require_hash(self.payload_hash, "payload hash")
         if self.expected_txid is not None:
             require_hash(self.expected_txid, "expected txid")
+        expected_id = make_proposal_id(
+            self.escrow_id,
+            self.terms_hash,
+            self.action,
+            self.path,
+            self.payload_hash,
+        )
+        if self.proposal_id != expected_id:
+            raise ValidationError("proposal id")
         if type(self.maturity_verified) is not bool:
             raise ValidationError("maturity flag")
         require_seconds(self.created_at, "created at")
@@ -153,6 +164,11 @@ class BroadcastRecord:
             require_hash(self.raw_tx_hash, "raw tx hash")
         if self.raw_tx is not None:
             require_bytes(self.raw_tx, "raw tx", minimum=1, maximum=4 * 1024 * 1024)
+            if (
+                self.raw_tx_hash is not None
+                and hashlib.sha256(self.raw_tx).digest() != self.raw_tx_hash
+            ):
+                raise ValidationError("raw tx hash")
         if self.safe_execution_log is not None:
             require_bytes(
                 self.safe_execution_log,
@@ -225,6 +241,20 @@ class EscrowRecord:
             raise ValidationError("time order")
         if self.event_hash is not None:
             require_hash(self.event_hash, "event hash")
+        for name, expected in (
+            ("funding", FundingRecord),
+            ("dispute", DisputeRecord),
+            ("proposal", Proposal),
+            ("broadcast", BroadcastRecord),
+            ("settlement", SettlementRecord),
+        ):
+            value = getattr(self, name)
+            if value is not None and not isinstance(value, expected):
+                raise ValidationError(name)
+        if not isinstance(self.approvals, tuple):
+            raise ValidationError("approvals")
+        if any(not isinstance(item, Approval) for item in self.approvals):
+            raise ValidationError("approvals")
 
     def to_json(self) -> str:
         from .serialize import record_to_json
@@ -239,6 +269,8 @@ class EscrowRecord:
 
     @classmethod
     def new(cls, terms: EscrowTerms, now: datetime) -> EscrowRecord:
+        if not isinstance(terms, EscrowTerms):
+            raise ValidationError("terms")
         stamp = require_seconds(now, "now")
         record = cls(
             terms=terms,

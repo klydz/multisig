@@ -82,6 +82,8 @@ def _items(value: object) -> tuple[SafeApproval | bytes, ...]:
         return (value,)
     if isinstance(value, bytes):
         if value and len(value) % SIGNATURE_LENGTH == 0:
+            if len(value) > 1000 * SIGNATURE_LENGTH:
+                raise ValidationError("approvals length")
             return tuple(
                 value[offset : offset + SIGNATURE_LENGTH]
                 for offset in range(0, len(value), SIGNATURE_LENGTH)
@@ -103,7 +105,16 @@ def recover_owners(
     digest: bytes,
     signatures: Sequence[SafeApproval | bytes] | SafeApproval | bytes,
 ) -> tuple[EvmAddress, ...]:
-    return tuple(recover_owner(digest, item) for item in _items(signatures))
+    owners = []
+    seen: set[str] = set()
+    for item in _items(signatures):
+        owner = recover_owner(digest, item)
+        key = owner.value.lower()
+        if key in seen:
+            raise SignatureError("duplicate owner")
+        seen.add(key)
+        owners.append(owner)
+    return tuple(owners)
 
 
 def _ordered(

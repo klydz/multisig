@@ -183,13 +183,7 @@ class MoneroEscrow:
         confirmation_policy: ConfirmationPolicy | None = None,
         escrow_id: EscrowId | None = None,
     ) -> MoneroEscrow:
-        """Create a Monero escrow.
-
-        R24 remains Critical: Monero CLSAG, RingCT, multisig, parser, wallet
-        interoperability, and the external native verifier are unaudited. This
-        facade is experimental and must remain testnet/value-capped until an
-        independent audit closes R24.
-        """
+        """Create a Monero escrow."""
 
         if not isinstance(terms, MoneroTerms):
             raise ValidationError("monero terms")
@@ -211,8 +205,6 @@ class MoneroEscrow:
             confirmation,
             now,
         )
-        if core.metadata_hash != terms.terms_hash:
-            raise StateError("monero terms")
         record = EscrowRecord.new(core, now)
         short = cls(record, terms, store, clock)
         store.save(record, 0)

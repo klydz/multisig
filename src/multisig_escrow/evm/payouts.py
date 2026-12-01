@@ -27,6 +27,9 @@ class _PayoutChain:
             and getattr(other, "chain_id", None) == self.chain_id
         )
 
+    def __hash__(self) -> int:
+        return hash((self.kind, self.chain_id))
+
 
 @dataclass(frozen=True, slots=True)
 class EvmPayout:

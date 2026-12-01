@@ -4,7 +4,12 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from ..core.errors import StateError, TransitionError, ValidationError
+from ..core.errors import (
+    StateError,
+    TransitionError,
+    ValidationError,
+    VerificationError,
+)
 from ..core.ids import SignerId
 from ..core.roles import QuorumPolicy, RecoveryPolicy, Role
 from ..core.time import require_monotonic, require_seconds
@@ -49,7 +54,7 @@ def _require(condition: bool, message: str) -> None:
 def _check_binding(token: object, record: EscrowRecord) -> None:
     try:
         binding = binding_for_terms(record.terms)
-    except Exception as exc:
+    except VerificationError as exc:
         raise TransitionError("token binding") from exc
     for field in ("chain_hash", "asset_hash"):
         _require(getattr(token, field) == getattr(binding, field), "token binding")
@@ -112,10 +117,16 @@ def _check_plan(
         raise TransitionError("plan path")
     require_int(plan.amount, "amount", 1, (1 << 256) - 1)
     require_int(plan.fee, "fee", 0, (1 << 256) - 1)
-    if plan.amount != record.terms.amount:
+    if record.terms.chain.kind == "monero":
+        if plan.amount > record.terms.amount:
+            raise TransitionError("plan amount")
+    elif plan.amount != record.terms.amount:
         raise TransitionError("plan amount")
     if not record.terms.fee_policy.min_fee <= plan.fee <= record.terms.fee_policy.max_fee:
         raise TransitionError("plan fee")
+    funding = record.funding
+    if funding is not None and plan.amount + plan.fee > funding.amount:
+        raise TransitionError("plan funding")
     require_hash(plan.payload_hash, "payload hash")
     if plan.expected_txid is not None:
         require_hash(plan.expected_txid, "expected txid")
@@ -226,15 +237,13 @@ def _cancel(record: EscrowRecord, event: Cancel, now: datetime) -> EscrowRecord:
 
 def _expire(record: EscrowRecord, now: datetime) -> EscrowRecord:
     if record.status is Status.DRAFT:
-        _require(now > record.terms.funding_deadline, "expire early")
+        _require(now > record.terms.funding_deadline + _FUNDING_GRACE, "expire early")
         return _advance(record, now, Status.CANCELLED)
     allowed = {
         Status.FUNDED,
         Status.DISPUTED,
         Status.RELEASE_PENDING,
         Status.REFUND_PENDING,
-        Status.RELEASE_READY,
-        Status.REFUND_READY,
     }
     _require(record.status in allowed, "expire state")
     _require(now > record.terms.settlement_deadline, "expire early")
@@ -242,6 +251,7 @@ def _expire(record: EscrowRecord, now: datetime) -> EscrowRecord:
         record,
         now,
         Status.EXPIRED,
+        dispute=None,
         proposal=None,
         approvals=(),
     )

@@ -10,6 +10,7 @@ import pytest
 from examples.escrow_service import EscrowService
 from multisig_escrow import BroadcastEvidence, SignerId, StateError
 from multisig_escrow.core.errors import VerificationError
+from multisig_escrow.evm.verify import EXECUTION_SUCCESS_TOPIC
 from multisig_escrow.monero import (
     MoneroApproval,
     MoneroApprovalKey,
@@ -124,7 +125,7 @@ def test_service_evm_round_trip_and_reload() -> None:
         BroadcastEvidence(
             b"\x33" * 32,
             final.payload_hash,
-            safe_execution_log=final.payload_hash + b"\x00" * 32,
+            safe_execution_log=EXECUTION_SUCCESS_TOPIC + final.payload_hash + b"\x00" * 32,
         ),
     )
     service.confirm_evm(escrow_id, b"\x33" * 32, 1)
@@ -154,6 +155,7 @@ def test_service_monero_round_trip_and_reload(oxide_binary: str) -> None:
             16,
             b"\x33" * 32,
         ),
+        amount=3_000_000_000,
         fee_policy=MoneroFeePolicy(0, 3_000_000_000),
     )
     signed, ring = _vector()
@@ -174,7 +176,7 @@ def test_service_monero_round_trip_and_reload(oxide_binary: str) -> None:
         outputs=(
             MoneroSignedOutput(
                 terms.seller_payout,
-                terms.amount,
+                terms.amount - signed.fee - 1,
                 raw.outputs[0].output_key,
                 raw.outputs[0].commitment,
             ),
@@ -190,7 +192,7 @@ def test_service_monero_round_trip_and_reload(oxide_binary: str) -> None:
     escrow_id = service.create_monero(terms)
     service.fund_monero(
         escrow_id,
-        _evidence(),
+        _evidence(amount=terms.amount),
         _funding_context(),
         verifier=_FundingVerifier(),
     )
@@ -209,7 +211,6 @@ def test_service_monero_round_trip_and_reload(oxide_binary: str) -> None:
             escrow_id,
             MoneroApproval(
                 SignerId("buyer" if private is buyer_private else "seller"),
-                "approval",
                 private.sign(context.digest()),
                 images[0].key_image,
             ),

@@ -136,7 +136,7 @@ def build_timelock_script(
     count = require_int(threshold, "threshold", 2, 15)
     try:
         keys = tuple(sorted(public_keys))
-    except Exception as exc:
+    except TypeError as exc:
         raise ValidationError("keys") from exc
     if len(keys) < count or len(keys) > 15 or len(set(keys)) != len(keys):
         raise ValidationError("keys")

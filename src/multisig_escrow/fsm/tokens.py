@@ -14,14 +14,13 @@ from ..core.validation import require_bytes, require_hash, require_int, require_
 
 
 class _Capability:
-    __slots__ = ("key", "scope")
+    __slots__ = ("key",)
 
-    def __init__(self, scope: str) -> None:
-        self.scope = scope
+    def __init__(self) -> None:
         self.key = secrets.token_bytes(32)
 
 
-_CAP = _Capability("fsm_verification")
+_CAP = _Capability()
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,19 +67,19 @@ def _binding(
 ) -> TokenBinding:
     if terms is not None:
         return binding_for_terms(terms)
-    chain = b"\x00" * 32 if chain_hash is None else require_hash(chain_hash, "chain hash")
-    asset = b"\x00" * 32 if asset_hash is None else require_hash(asset_hash, "asset hash")
+    if chain_hash is None or asset_hash is None:
+        raise VerificationError("token binding")
     return TokenBinding(
-        chain_hash=chain,
-        adapter_id=require_str(adapter_id or "", "adapter id", 0, 64, True),
+        chain_hash=require_hash(chain_hash, "chain hash"),
+        adapter_id=require_str(adapter_id or "", "adapter id", 1, 64, True),
         adapter_version=require_str(
             adapter_version or "",
             "adapter version",
-            0,
+            1,
             64,
             True,
         ),
-        asset_hash=asset,
+        asset_hash=require_hash(asset_hash, "asset hash"),
     )
 
 
@@ -200,10 +199,16 @@ class VerifiedBroadcast(_Token):
             "payload_hash": self.payload_hash.hex(),
             "txid": self.txid.hex(),
             "raw_tx_hash": None if self.raw_tx_hash is None else self.raw_tx_hash.hex(),
-            "raw_tx": None if self.raw_tx is None else self.raw_tx.hex(),
-            "safe_execution_log": None
-            if self.safe_execution_log is None
-            else self.safe_execution_log.hex(),
+            "raw_tx_sha256": (
+                None
+                if self.raw_tx is None
+                else hashlib.sha256(self.raw_tx).hexdigest()
+            ),
+            "safe_execution_log_sha256": (
+                None
+                if self.safe_execution_log is None
+                else hashlib.sha256(self.safe_execution_log).hexdigest()
+            ),
             "evidence_hash": self.evidence_hash.hex(),
         }
 
@@ -261,9 +266,7 @@ def _issue(cls: type[_T], cap: _Capability, fields: dict[str, object]) -> _T:
     token = object.__new__(cls)
     for name, value in fields.items():
         object.__setattr__(token, name, value)
-    object.__setattr__(token, "_seal", b"\x00" * 32)
     object.__setattr__(token, "_seal", _seal(token._bound()))
-    token.assert_valid()
     return token
 
 

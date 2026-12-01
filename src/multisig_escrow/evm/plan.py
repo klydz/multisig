@@ -3,6 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, cast
 
+from ..core.amounts import MAX_UINT256
+from ..core.errors import ValidationError
+from ..core.validation import require_int
 from .addresses import EvmAddress
 from .assets import Erc20Asset, NativeAsset
 from .safe import SafeAccount, SafeTx
@@ -19,6 +22,34 @@ class SafeTransferPlan:
     required_owners: frozenset[EvmAddress] | None = None
     approver_threshold: int | None = None
     arbiter_owners: frozenset[EvmAddress] | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.safe, SafeAccount):
+            raise ValidationError("plan safe")
+        if not isinstance(self.asset, (NativeAsset, Erc20Asset)):
+            raise ValidationError("plan asset")
+        if self.asset.chain_id != self.safe.chain_id:
+            raise ValidationError("plan asset chain")
+        if not isinstance(self.to, EvmAddress) or self.to.is_zero():
+            raise ValidationError("plan recipient")
+        require_int(self.amount, "plan amount", 1, MAX_UINT256)
+        require_int(self.nonce, "plan nonce", 0, MAX_UINT256)
+        if not isinstance(self.safe_tx, SafeTx):
+            raise ValidationError("plan safe tx")
+        if self.required_owners is not None:
+            if not isinstance(self.required_owners, frozenset):
+                raise ValidationError("plan owners")
+            for owner in self.required_owners:
+                if not isinstance(owner, EvmAddress):
+                    raise ValidationError("plan owners")
+        if self.approver_threshold is not None:
+            require_int(self.approver_threshold, "plan threshold", 1, 1000)
+        if self.arbiter_owners is not None:
+            if not isinstance(self.arbiter_owners, frozenset):
+                raise ValidationError("plan arbiters")
+            for owner in self.arbiter_owners:
+                if not isinstance(owner, EvmAddress):
+                    raise ValidationError("plan arbiters")
 
     @property
     def signing_hash(self) -> bytes:

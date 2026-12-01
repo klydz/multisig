@@ -132,7 +132,7 @@ def _terms(**changes: object) -> MoneroTerms:
     values = {
         "chain": MoneroChain(MoneroNetwork.MAINNET, _GENESIS),
         "multisig": _descriptor(),
-        "buyer_payout": MoneroPayout(_address("4" + "A" * 94), 0, 0),
+        "buyer_payout": MoneroPayout(_address("4" + "C" * 94), 0, 0),
         "seller_payout": MoneroPayout(_address("8" + "B" * 94), 0, 1),
         "amount": 1_000_000,
         "fee_policy": MoneroFeePolicy(1, 1_000),
@@ -758,6 +758,11 @@ def _evidence(
         "mode": mode,
     }
     values.update(changes)
+    if values["mode"] is not MoneroFundingMode.TRANSACTION_PROOF:
+        if "proof" not in changes:
+            values["proof"] = None
+        if "attestation" not in changes:
+            values["attestation"] = b"\x06" * 64
     return MoneroFundingEvidence(**values)  # type: ignore[arg-type]
 
 
@@ -870,7 +875,11 @@ def test_monero_approval_verification() -> None:
     key = MoneroApprovalKey(private.public_key().public_bytes_raw())
     context = _approval_context(terms, key_image)
     signature = private.sign(context.digest())
-    approval = MoneroApproval(SignerId("buyer"), "buyer_approval", signature, key_image)
+    approval = MoneroApproval(
+        SignerId("buyer"),
+        signature,
+        key_image,
+    )
     assert verify_approval(approval, key, context) is None
     assert MoneroAdapter().verify_approval(approval, key, context) is None
     body = strict_loads(context.message().decode())
@@ -890,14 +899,17 @@ def test_monero_approval_rejects_bad_inputs() -> None:
     other_key = MoneroApprovalKey(other.public_key().public_bytes_raw())
     context = _approval_context(terms, key_image)
     signature = private.sign(context.digest())
-    approval = MoneroApproval(SignerId("buyer"), "buyer_approval", signature, key_image)
+    approval = MoneroApproval(
+        SignerId("buyer"),
+        signature,
+        key_image,
+    )
     with pytest.raises(SignatureError):
         verify_approval(approval, other_key, context)
     with pytest.raises(SignatureError):
         verify_approval(
             MoneroApproval(
                 SignerId("buyer"),
-                "buyer_approval",
                 signature,
                 b"\x09" * 32,
             ),
@@ -911,7 +923,11 @@ def test_monero_approval_rejects_bad_inputs() -> None:
             _approval_context(terms, key_image, payload_hash=b"\x0a" * 32),
         )
     with pytest.raises(ValidationError):
-        MoneroApproval(SignerId("buyer"), "buyer_approval", b"\x01" * 63, key_image)
+        MoneroApproval(
+            SignerId("buyer"),
+            b"\x01" * 63,
+            key_image,
+        )
     with pytest.raises(ValidationError):
         _approval_context(terms, key_image, plan_key_images=(b"\x09" * 32,))
     with pytest.raises(ValidationError):
@@ -977,22 +993,36 @@ def test_monero_phase2_error_branches() -> None:
     with pytest.raises(ValidationError):
         _approval_context(terms, b"\x08" * 32, adapter_version="")
     with pytest.raises(ValidationError):
-        MoneroApproval(object(), "id", b"\x01" * 64, b"\x02" * 32)  # type: ignore[arg-type]
+        MoneroApproval(
+            object(),
+            b"\x01" * 64,
+            b"\x02" * 32,
+        )  # type: ignore[arg-type]
     with pytest.raises(ValidationError):
-        MoneroApproval(SignerId("buyer"), "", b"\x01" * 64, b"\x02" * 32)
-    with pytest.raises(ValidationError):
-        MoneroApproval(SignerId("buyer"), "id", b"\x01" * 64, b"\x00" * 32)
+        MoneroApproval(
+            SignerId("buyer"),
+            b"\x01" * 64,
+            b"\x00" * 32,
+        )
     with pytest.raises(ValidationError):
         verify_approval(object(), object(), object())  # type: ignore[arg-type]
     with pytest.raises(ValidationError):
         verify_approval(
-            MoneroApproval(SignerId("buyer"), "id", b"\x01" * 64, b"\x02" * 32),
+            MoneroApproval(
+                SignerId("buyer"),
+                b"\x01" * 64,
+                b"\x02" * 32,
+            ),
             object(),  # type: ignore[arg-type]
             context,
         )
     with pytest.raises(ValidationError):
         verify_approval(
-            MoneroApproval(SignerId("buyer"), "id", b"\x01" * 64, b"\x02" * 32),
+            MoneroApproval(
+                SignerId("buyer"),
+                b"\x01" * 64,
+                b"\x02" * 32,
+            ),
             MoneroApprovalKey(b"\x02" * 32),
             object(),  # type: ignore[arg-type]
         )
@@ -1053,7 +1083,7 @@ def _pre_signed_setup():
     image = _key_image(8)
     plan = MoneroSettlementPlan(
         b"\x10" * 32,
-        (MoneroOutput(terms.buyer_payout, terms.amount),),
+        (MoneroOutput(terms.buyer_payout, terms.amount - 10),),
         10,
         1_000,
         (image,),
@@ -1073,6 +1103,7 @@ def test_monero_refund_acknowledgement() -> None:
         image.key_image,
         plan.fee,
         plan.unlock_time,
+        SignerId("seller"),
     )
     ack = MoneroRefundAcknowledgement(
         SignerId("seller"),
@@ -1108,6 +1139,7 @@ def test_monero_refund_acknowledgement_rejects_bad_inputs() -> None:
         image.key_image,
         plan.fee,
         plan.unlock_time,
+        SignerId("seller"),
     )
     ack = MoneroRefundAcknowledgement(
         SignerId("seller"),
@@ -1169,6 +1201,7 @@ def test_monero_refund_acknowledgement_rejects_bad_inputs() -> None:
             b"\x00" * 32,
             plan.fee,
             plan.unlock_time,
+            SignerId("seller"),
         )
     with pytest.raises(ValidationError):
         MoneroRefundAcknowledgement(
@@ -1185,7 +1218,7 @@ def test_monero_plan_structure_validation() -> None:
     terms, private, key, image, plan = _pre_signed_setup()
     escrow_id = EscrowId(b"\x01" * 32)
     adapter = MoneroAdapter()
-    release_output = MoneroOutput(terms.seller_payout, terms.amount)
+    release_output = MoneroOutput(terms.seller_payout, terms.amount - 10)
     release = MoneroSettlementPlan(
         b"\x12" * 32,
         (release_output,),
@@ -1208,7 +1241,7 @@ def test_monero_plan_structure_validation() -> None:
             terms,
             MoneroSettlementPlan(
                 b"\x12" * 32,
-                (MoneroOutput(terms.buyer_payout, terms.amount),),
+                (MoneroOutput(terms.buyer_payout, terms.amount - 10),),
                 10,
                 0,
                 (image,),
@@ -1255,7 +1288,6 @@ def test_monero_plan_structure_validation() -> None:
             (
                 MoneroApproval(
                     SignerId("buyer"),
-                    "buyer",
                     b"\x01" * 64,
                     b"\x09" * 32,
                 ),
@@ -1312,6 +1344,7 @@ def test_monero_refund_error_branches() -> None:
         image.key_image,
         plan.fee,
         plan.unlock_time,
+        SignerId("seller"),
     )
     ack = MoneroRefundAcknowledgement(
         SignerId("seller"),
@@ -1331,6 +1364,7 @@ def test_monero_refund_error_branches() -> None:
             image.key_image,
             plan.fee,
             plan.unlock_time,
+            SignerId("seller"),
         )
     with pytest.raises(ValidationError):
         MoneroRefundAcknowledgementContext(
@@ -1341,6 +1375,7 @@ def test_monero_refund_error_branches() -> None:
             image.key_image,
             plan.fee,
             plan.unlock_time,
+            SignerId("seller"),
         )
     with pytest.raises(ValidationError):
         MoneroRefundAcknowledgementContext(
@@ -1351,6 +1386,7 @@ def test_monero_refund_error_branches() -> None:
             b"\x00" * 32,
             plan.fee,
             plan.unlock_time,
+            SignerId("seller"),
         )
     with pytest.raises(ValidationError):
         MoneroRefundAcknowledgementContext(
@@ -1361,6 +1397,7 @@ def test_monero_refund_error_branches() -> None:
             image.key_image,
             plan.fee,
             0,
+            SignerId("seller"),
         )
     with pytest.raises(ValidationError):
         verify_refund_acknowledgement(object(), key, context)  # type: ignore[arg-type]
@@ -1437,6 +1474,7 @@ def test_monero_plan_error_branches() -> None:
         image.key_image,
         plan.fee,
         plan.unlock_time,
+        SignerId("seller"),
     )
     ack = MoneroRefundAcknowledgement(
         SignerId("seller"),
@@ -1508,13 +1546,13 @@ def _signed_setup():
     image = _key_image(8)
     output = MoneroSignedOutput(
         terms.seller_payout,
-        terms.amount,
+        terms.amount - 10,
         b"\x20" * 32,
         b"\x21" * 32,
     )
     plan = MoneroSettlementPlan(
         b"\x10" * 32,
-        (MoneroOutput(terms.seller_payout, terms.amount),),
+        (MoneroOutput(terms.seller_payout, terms.amount - 10),),
         10,
         0,
         (image,),
@@ -1728,6 +1766,7 @@ def test_monero_phase4_error_branches() -> None:
         image.key_image,
         pre_plan.fee,
         pre_plan.unlock_time,
+        SignerId("seller"),
     )
     ack = MoneroRefundAcknowledgement(
         SignerId("seller"),
@@ -1758,7 +1797,7 @@ def test_monero_build_release_and_refund() -> None:
     adapter = MoneroAdapter()
     plan = adapter.build_release(terms, params)
     assert plan.outputs[0].payout == terms.seller_payout
-    assert plan.outputs[0].amount == terms.amount
+    assert plan.outputs[0].amount == terms.amount - 10
     assert plan.fee == 10
     assert plan.unlock_time == 0
     signed = MoneroSignedTxSet(
@@ -1770,7 +1809,7 @@ def test_monero_build_release_and_refund() -> None:
         (
             MoneroSignedOutput(
                 terms.seller_payout,
-                terms.amount,
+                terms.amount - 10,
                 b"\x20" * 32,
                 b"\x21" * 32,
             ),
@@ -1824,6 +1863,7 @@ def test_monero_build_release_and_refund() -> None:
         ),
     )
     assert change.outputs[1].amount == 5
+    assert change.outputs[0].amount == terms.amount - 15
     refund_terms = _terms(
         refund_mode=MoneroRefundMode.PRE_SIGNED_UNLOCK,
         unlock_time=1_000,

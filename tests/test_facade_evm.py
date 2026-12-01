@@ -45,6 +45,7 @@ from multisig_escrow.evm import (
     SafeVersion,
     encode_erc20_transfer,
 )
+from multisig_escrow.evm.verify import EXECUTION_SUCCESS_TOPIC
 from multisig_escrow.store import MemoryStore, StoreConflictError
 
 
@@ -172,7 +173,7 @@ def test_evm_native_release_happy_path() -> None:
         BroadcastEvidence(
             b"\x33" * 32,
             final.payload_hash,
-            safe_execution_log=final.payload_hash + b"\x00" * 32,
+            safe_execution_log=EXECUTION_SUCCESS_TOPIC + final.payload_hash + b"\x00" * 32,
         )
     )
     assert escrow.status is Status.RELEASE_BROADCAST
@@ -235,8 +236,8 @@ def test_evm_bad_approval_and_state() -> None:
         escrow.approve(b"\x00" * 65)
     valid = SafeApproval(KEYS[0].sign_msg_hash(proposal.plan.signing_hash).to_bytes())
     escrow.approve(valid)
-    with pytest.raises(SignatureError):
-        escrow.approve(valid)
+    revision = escrow.record.revision
+    assert escrow.approve(valid).revision == revision
 
 
 def test_evm_broadcast_and_confirm_errors() -> None:
@@ -258,7 +259,7 @@ def test_evm_broadcast_and_confirm_errors() -> None:
         BroadcastEvidence(
             b"\x33" * 32,
             final.payload_hash,
-            safe_execution_log=final.payload_hash + b"\x00" * 32,
+            safe_execution_log=EXECUTION_SUCCESS_TOPIC + final.payload_hash + b"\x00" * 32,
         )
     )
     with pytest.raises(TransitionError):

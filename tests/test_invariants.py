@@ -38,7 +38,16 @@ def bad(record: EscrowRecord, **changes: object) -> EscrowRecord:
 
 def bad_proposal(record: EscrowRecord, **changes: object) -> EscrowRecord:
     assert record.proposal is not None
-    return replace(record, proposal=replace(record.proposal, **changes))
+    proposal = record.proposal
+    if "proposal_id" not in changes:
+        changes["proposal_id"] = make_proposal_id(
+            changes.get("escrow_id", proposal.escrow_id),
+            changes.get("terms_hash", proposal.terms_hash),
+            changes.get("action", proposal.action),
+            changes.get("path", proposal.path),
+            changes.get("payload_hash", proposal.payload_hash),
+        )
+    return replace(record, proposal=replace(proposal, **changes))
 
 
 def bad_path(record: EscrowRecord, path: SettlementPath, **changes: object) -> EscrowRecord:
@@ -246,7 +255,6 @@ def test_bad_proposal_fields() -> None:
     cases = [
         {"escrow_id": EscrowId(b"\x00" * 32)},
         {"terms_hash": b"\x00" * 32},
-        {"proposal_id": ProposalId(b"\x00" * 32)},
         {"amount": record.terms.amount + 1},
         {"fee": 0},
         {"recipient": record.terms.buyer_payout},

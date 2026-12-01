@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 _OWNERS_MAX = 1000
 _NAME_MAX = 64
 _DATA_MAX = 64 * 1024
+_SIGNATURES_MAX = 65 * 1000
+_TRANSACTION_DATA_MAX = _DATA_MAX + _SIGNATURES_MAX + 4096
 
 
 class SafeVersion(StrEnum):
@@ -39,7 +41,12 @@ class EvmTransaction:
         object.__setattr__(
             self,
             "data",
-            require_bytes(self.data, "transaction data", minimum=0, maximum=64 * 1024),
+            require_bytes(
+                self.data,
+                "transaction data",
+                minimum=0,
+                maximum=_TRANSACTION_DATA_MAX,
+            ),
         )
         if self.gas is not None:
             object.__setattr__(
@@ -69,6 +76,9 @@ class SafeTx:
     nonce: int = 0
 
     def __post_init__(self) -> None:
+        self.validate()
+
+    def validate(self) -> None:
         if not isinstance(self.to, EvmAddress):
             raise ValidationError("safe tx to")
         if self.to.is_zero():
@@ -149,6 +159,12 @@ class SafeAccount:
             method = getattr(self.deployment, "to_canonical", None)
             if not callable(method):
                 raise ValidationError("safe deployment")
+            deployment_chain = getattr(self.deployment, "chain_id", chain_id)
+            if deployment_chain != chain_id:
+                raise ValidationError("safe deployment")
+            deployment_version = getattr(self.deployment, "version", self.version)
+            if deployment_version != self.version:
+                raise ValidationError("safe deployment")
         object.__setattr__(self, "chain_id", chain_id)
         object.__setattr__(self, "owners", tuple(normalized))
         object.__setattr__(self, "threshold", threshold)
@@ -162,8 +178,10 @@ class SafeAccount:
         from .assets import NativeAsset
         from .verify import SafeTransferPlan
 
+        asset = NativeAsset(self.chain_id)
+        asset.validate_amount(amount)
         tx = SafeTx(to, amount, b"", nonce=nonce)
-        return SafeTransferPlan(self, NativeAsset(self.chain_id), to, amount, nonce, tx)
+        return SafeTransferPlan(self, asset, to, amount, nonce, tx)
 
     def build_erc20_transfer(
         self,

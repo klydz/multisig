@@ -9,6 +9,7 @@ from multisig_escrow.fsm import (
     EscrowRecord,
     SettlementAction,
     SettlementPath,
+    Status,
 )
 from multisig_escrow.fsm.events import (
     Approve,
@@ -63,9 +64,9 @@ def funding(record: EscrowRecord, now: datetime) -> Fund:
         target_hash=b"\x11" * 32,
         txid=b"\x22" * 32,
         output_index=0,
-        amount=terms.amount,
+        amount=terms.amount + terms.fee_policy.max_fee,
         confirmations=terms.confirmation_policy.funding_confirmations,
-        block_height=1,
+        block_height=1 + max(0, int((now - NOW).total_seconds())) // 600,
         evidence_hash=b"\x33" * 32,
         terms=terms,
     )
@@ -128,7 +129,11 @@ def approval(record: EscrowRecord, signer: str, signature: bytes | None = None) 
         proposal_id=record.proposal.proposal_id,
         signer_id=SignerId(signer),
         payload_hash=record.proposal.payload_hash,
-        signature_hash=signature or hashlib.sha256(signer.encode()).digest(),
+        signature_hash=(
+            hashlib.sha256(signer.encode()).digest()
+            if signature is None
+            else signature
+        ),
         terms=record.terms,
     )
     return Approve(item)
@@ -161,6 +166,8 @@ def confirm(record: EscrowRecord) -> Confirm:
 
 
 def dispute(record: EscrowRecord) -> OpenDispute:
+    if record.status is not Status.FUNDED:
+        raise AssertionError("dispute state")
     return OpenDispute(SignerId("buyer"), b"\x88" * 32)
 
 
@@ -202,8 +209,28 @@ def ready(
 
     stamp = now or at(4)
     record = pending(now=at(2), action=action)
-    record = apply(record, approval(record, "buyer"), at(3))
-    return apply(record, approval(record, "seller"), stamp)
+    proposal = record.proposal
+    if proposal is None:
+        raise AssertionError("proposal")
+    forbidden: set[str] = set()
+    if (
+        proposal.origin_status is not Status.DISPUTED
+        and record.terms.dispute_policy.arbiter_required
+    ):
+        forbidden = {
+            item.value for item in record.terms.dispute_policy.arbiter_ids
+        }
+    required = sorted(
+        (
+            item
+            for item in proposal.policy.allowed
+            if item.value not in forbidden
+        ),
+        key=lambda item: item.value,
+    )
+    for signer_id in required[: proposal.policy.threshold]:
+        record = apply(record, approval(record, signer_id.value), stamp)
+    return record
 
 
 def broadcast_record(

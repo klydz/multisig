@@ -8,6 +8,10 @@ class EscrowError(Exception):
         super().__init__(message)
         self.context: dict[str, object] = dict(context)
 
+    def __reduce__(self) -> tuple[object, tuple[object, ...], dict[str, object]]:
+        message = self.args[0] if self.args else ""
+        return (type(self), (message,), {"context": self.context})
+
 
 class ValidationError(EscrowError):
     code = "validation_error"

@@ -547,7 +547,6 @@ def test_monero_malformed_context_key_image_and_approval_are_rejected() -> None:
             escrow_id,
             MoneroApproval(
                 SignerId("buyer"),
-                "bad",
                 b"\x00" * 64,
                 correct.key_image,
             ),

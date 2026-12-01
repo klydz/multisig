@@ -55,12 +55,14 @@ def _allowed(value: object) -> tuple[SignerId, ...]:
     return tuple(out)
 
 
-def _validate_membership(allowed: tuple[SignerId, ...], signers: tuple[Signer, ...]) -> set[str]:
+def _validate_membership(
+    allowed: tuple[SignerId, ...],
+    signers: tuple[Signer, ...],
+) -> None:
     signer_ids = {signer.signer_id.value for signer in signers}
     for signer_id in allowed:
         if signer_id.value not in signer_ids:
             raise PolicyError("allowed unknown")
-    return signer_ids
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +100,10 @@ class RecoveryPolicy:
     allowed: tuple[SignerId, ...]
 
     def __post_init__(self) -> None:
-        threshold = require_int(self.threshold, "threshold", 1, 15)
+        try:
+            threshold = require_int(self.threshold, "threshold", 1, 15)
+        except ValidationError as exc:
+            raise PolicyError("threshold") from exc
         allowed = _allowed(self.allowed)
         if threshold > len(allowed):
             raise PolicyError("policy size")
@@ -123,10 +128,16 @@ class DisputePolicy:
     allowed_openers: tuple[Role, ...] = (Role.BUYER, Role.SELLER)
 
     def __post_init__(self) -> None:
-        enabled = require_bool(self.enabled, "dispute enabled")
-        required = require_bool(self.arbiter_required, "arbiter required")
+        try:
+            enabled = require_bool(self.enabled, "dispute enabled")
+            required = require_bool(self.arbiter_required, "arbiter required")
+        except ValidationError as exc:
+            raise PolicyError("dispute policy") from exc
         arbiter_ids = _optional_ids(self.arbiter_ids)
-        openers = require_sequence(self.allowed_openers, "openers", 1, 3)
+        try:
+            openers = require_sequence(self.allowed_openers, "openers", 1, 3)
+        except ValidationError as exc:
+            raise PolicyError("openers") from exc
         roles: list[Role] = []
         seen: set[str] = set()
         for role in openers:

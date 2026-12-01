@@ -81,6 +81,7 @@ class MoneroApprovalContext:
             "proposal_id": self.proposal_id.to_hex(),
             "payload_hash": self.payload_hash.hex(),
             "key_image": self.key_image.hex(),
+            "plan_key_images": [item.hex() for item in self.plan_key_images],
             "unlock_time": self.unlock_time,
         }
 
@@ -94,18 +95,12 @@ class MoneroApprovalContext:
 @dataclass(frozen=True, slots=True)
 class MoneroApproval:
     signer_id: SignerId
-    key_id: str
     signature: bytes
     key_image: bytes
 
     def __post_init__(self) -> None:
         if not isinstance(self.signer_id, SignerId):
             raise ValidationError("approval signer")
-        object.__setattr__(
-            self,
-            "key_id",
-            require_str(self.key_id, "approval key id", 1, 64, True),
-        )
         object.__setattr__(
             self,
             "signature",

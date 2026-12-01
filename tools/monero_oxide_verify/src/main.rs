@@ -10,6 +10,8 @@ use monero_oxide::{
 use serde::Deserialize;
 use serde_json::json;
 
+const RING_SIZE: usize = 16;
+
 #[derive(Deserialize)]
 struct InputData {
     raw: String,
@@ -53,10 +55,14 @@ fn run() -> Result<serde_json::Value, String> {
     let mut input = String::new();
     std::io::Read::read_to_string(&mut std::io::stdin(), &mut input)
         .map_err(|_| "stdin".to_string())?;
-    let data: InputData = serde_json::from_str(&input).map_err(|_| "json".to_string())?;
-    let raw = hex::decode(&data.raw).map_err(|_| "raw hex".to_string())?;
-    let tx = Transaction::<NotPruned>::read(&mut raw.as_slice())
-        .map_err(|_| "transaction parse".to_string())?;
+    let data: InputData = serde_json::from_str(&input).map_err(|e| format!("json: {e}"))?;
+    let raw = hex::decode(&data.raw).map_err(|e| format!("raw hex: {e}"))?;
+    let mut raw_slice = raw.as_slice();
+    let tx = Transaction::<NotPruned>::read(&mut raw_slice)
+        .map_err(|e| format!("transaction parse: {e}"))?;
+    if !raw_slice.is_empty() {
+        return Err("transaction trailing bytes".to_string());
+    }
     let hash = tx.signature_hash().ok_or("signature hash")?;
     let images = key_images(&tx)?;
     let images_hex: Vec<String> = images.iter().map(|image| hex::encode(image.to_bytes())).collect();
@@ -80,14 +86,20 @@ fn run() -> Result<serde_json::Value, String> {
                 }
                 let mut rings = Vec::with_capacity(data.rings.len());
                 for ring in &data.rings {
-                    if ring.len() != 16 {
-                        return Err("ring size".to_string());
+                    if ring.len() != RING_SIZE {
+                        return Err(format!(
+                            "ring size {} (expected {RING_SIZE})",
+                            ring.len()
+                        ));
                     }
                     let mut parsed = Vec::with_capacity(ring.len());
                     for [public, commitment] in ring {
                         parsed.push([point(public)?, point(commitment)?]);
                     }
                     rings.push(parsed);
+                }
+                if clsags.is_empty() || prefix.outputs.is_empty() {
+                    return Err("empty transaction".to_string());
                 }
                 let mut clsag = true;
                 for index in 0..clsags.len() {

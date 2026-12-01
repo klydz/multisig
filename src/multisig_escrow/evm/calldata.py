@@ -111,7 +111,7 @@ def encode_exec_transaction(
 ) -> bytes:
     if not isinstance(tx, SafeTx):
         raise ValidationError("safe tx")
-    tx.__post_init__()
+    tx.validate()
     _check_inner(tx)
     approval_bytes = _signature_bytes(signatures)
     return EXEC_TRANSACTION_SELECTOR + encode(

@@ -59,17 +59,36 @@ def test_signer_public_keys() -> None:
         assert signer.derivation_path() == (0, int(signer.derive_path.split("/")[1]))
 
 
-def test_signer_descriptor_key() -> None:
-    signer = BtcSigner(
-        MAIN_XPUBS[0],
-        bytes.fromhex("3442193e"),
+def _account_signer() -> BtcSigner:
+    from embit import bip32
+
+    root = bip32.HDKey.from_seed(b"\x01" * 32)
+    key = root.derive("m/48'/0'/0'/2'").to_public()
+    return BtcSigner(
+        key.to_base58(),
+        root.my_fingerprint,
         "m/48'/0'/0'/2'",
         "0/0",
         BitcoinNetwork.MAINNET,
     )
-    assert signer.descriptor_key().startswith("[3442193e/48'/0'/0'/2']")
+
+
+def test_signer_descriptor_key() -> None:
+    signer = _account_signer()
+    assert signer.descriptor_key().startswith("[4ba43603/48'/0'/0'/2']")
     assert signer.descriptor_key().endswith("/0/0")
     assert signer.derivation_path()[:4] == (0x80000030, 0x80000000, 0x80000000, 0x80000002)
+
+
+def test_signer_origin_depth_must_match_xpub() -> None:
+    with pytest.raises(ValidationError):
+        BtcSigner(
+            MAIN_XPUBS[0],
+            bytes.fromhex(MAIN_FINGERPRINTS[0]),
+            "m/48'/0'/0'/2'",
+            "0/0",
+            BitcoinNetwork.MAINNET,
+        )
 
 
 def test_signer_canonical() -> None:
@@ -120,14 +139,8 @@ def test_signer_rejects_bad_xpub() -> None:
 
 
 def test_signer_origin_allows_hardened() -> None:
-    signer = BtcSigner(
-        MAIN_XPUBS[0],
-        bytes.fromhex(MAIN_FINGERPRINTS[0]),
-        "48h/0h/0h/2h",
-        "0/0",
-        BitcoinNetwork.MAINNET,
-    )
-    assert signer.descriptor_key().startswith("[3442193e/48'/0'/0'/2']")
+    signer = _account_signer()
+    assert signer.descriptor_key().startswith("[4ba43603/48'/0'/0'/2']")
 
 
 def test_signer_network_type() -> None:

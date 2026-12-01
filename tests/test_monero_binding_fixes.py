@@ -363,7 +363,15 @@ def test_monero_crypto_key_image_and_output_type_checks(monkeypatch: pytest.Monk
             True,
             b"\x01" * 32,
         )
+    import hashlib
+    from pathlib import Path
+
+    binary = Path("/bin/true").read_bytes()
     monkeypatch.setenv("MONERO_OXIDE_VERIFY_BIN", "/bin/true")
+    monkeypatch.setenv(
+        "MONERO_OXIDE_VERIFY_SHA256",
+        hashlib.sha256(binary).hexdigest(),
+    )
     assert isinstance(MoneroOxideVerifier.from_env(), MoneroOxideVerifier)
 
 

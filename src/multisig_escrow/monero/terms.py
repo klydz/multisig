@@ -115,7 +115,7 @@ class MoneroViewKeyPolicy:
 
     def to_canonical(self) -> dict[str, object]:
         return {
-            "scanner_ids": [item.value for item in self.scanner_ids],
+            "scanner_ids": sorted(item.value for item in self.scanner_ids),
             "coordinator_access": self.coordinator_access,
             "auditor_access": self.auditor_access,
             "transaction_proof_required": self.transaction_proof_required,
@@ -165,6 +165,11 @@ class MoneroTerms:
             raise ValidationError("seller network")
         if self.buyer_payout.address.value == self.seller_payout.address.value:
             raise ValidationError("payout address")
+        if self.multisig.address.value in (
+            self.buyer_payout.address.value,
+            self.seller_payout.address.value,
+        ):
+            raise ValidationError("payout multisig address")
         signers = {signer.signer_id.value for signer in self.multisig.signers}
         if any(item.value not in signers for item in self.view_key_policy.scanner_ids):
             raise ValidationError("view scanner signer")
@@ -181,9 +186,11 @@ class MoneroTerms:
             elif unlock < 500_000_000:
                 raise ValidationError("unlock unit")
         else:
-            if self.unlock_time not in (None, 0) or self.unlock_unit is not None:
+            if self.unlock_unit is not None:
                 raise ValidationError("unlock mode")
-            unlock = self.unlock_time
+            if self.unlock_time is not None:
+                require_int(self.unlock_time, "unlock time", 0, 0)
+            unlock = None
         object.__setattr__(self, "unlock_time", unlock)
 
     @property

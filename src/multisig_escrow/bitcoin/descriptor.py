@@ -48,6 +48,8 @@ def build_multisig_descriptor(
         if not isinstance(signer, BtcSigner):
             raise ValidationError("signer type")
         keys.append(signer.descriptor_key())
+    if len(set(keys)) != len(keys):
+        raise ValidationError("signer duplicate")
     body = f"wsh(sortedmulti({count},{','.join(keys)}))"
     if require_bool(wrapped, "wrapped"):
         body = f"sh({body})"
@@ -134,7 +136,7 @@ def _witness_script(desc: Descriptor) -> bytes:
     if desc.is_sorted:
         keys = sort_public_keys(keys)
     threshold = int(desc.miniscript.args[0].num)
-    if threshold < 1 or threshold > len(keys):
+    if threshold < 1 or threshold > len(keys) or len(keys) > 16:
         raise ValidationError("threshold")
     raw = bytes([0x50 + threshold])
     raw += b"".join(bytes([len(key)]) + key for key in keys)
@@ -180,6 +182,8 @@ def witness_script_script_pubkey(witness_script: bytes, wrapped: bool = False) -
 
 
 def witness_script_redeem_script(witness_script: bytes, wrapped: bool = False) -> bytes | None:
+    if not isinstance(witness_script, bytes) or not 1 <= len(witness_script) <= 10000:
+        raise ValidationError("witness script")
     if not wrapped:
         return None
     return cast(bytes, _script.p2wsh(_script.Script(witness_script)).data)

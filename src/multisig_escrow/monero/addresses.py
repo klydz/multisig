@@ -11,7 +11,6 @@ _BASE58_TEXT = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _BASE58 = frozenset(_BASE58_TEXT)
 _BASE58_INDEX = {char: index for index, char in enumerate(_BASE58_TEXT)}
 _ADDRESS_LENGTH = 95
-_ADDRESS_BYTES = 69
 _BLOCK_CHARS = 11
 _BLOCK_BYTES = 8
 _LAST_BLOCK_SIZES = {2: 1, 3: 2, 5: 3, 6: 4, 7: 5, 9: 6, 10: 7, 11: 8}

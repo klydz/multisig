@@ -45,4 +45,6 @@ def make_wallet(wrapped: bool = False) -> TestWallet:
 def sign(psbt_base64: str, root: bip32.HDKey) -> str:
     psbt = PSBT.from_base64(psbt_base64)
     psbt.sign_with(root)
+    if not any(inp.partial_sigs for inp in psbt.inputs):
+        raise AssertionError("signer produced no signature")
     return psbt.to_base64()

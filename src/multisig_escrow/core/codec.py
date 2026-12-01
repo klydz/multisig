@@ -47,7 +47,7 @@ def _json_value(value: object, depth: int = 0) -> object:
     if isinstance(value, StrEnum):
         return value.value
     if isinstance(value, Enum):
-        return value.value
+        return _json_value(value.value, depth + 1)
     if isinstance(value, Mapping):
         out: dict[str, object] = {}
         for key, child in value.items():

@@ -74,6 +74,8 @@ class BitcoinSettlementPlan:
 
     @property
     def sequence(self) -> int:
+        if not self.tx.vin:
+            raise SettlementError("tx inputs")
         return cast(int, self.tx.vin[0].sequence)
 
     @property
@@ -221,8 +223,6 @@ def build_settlement_psbt(
     ]
     tx = Transaction(version=2, vin=vin, vout=vout)
     psbt = PSBT(tx)
-    if psbt.version is not None:
-        raise SettlementError("psbt version")
     witness_script = Script(policy.witness_script())
     redeem = policy.redeem_script()
     redeem_script = None if redeem is None else Script(redeem)

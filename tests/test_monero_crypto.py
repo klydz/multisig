@@ -37,6 +37,7 @@ from multisig_escrow.monero import (
     MoneroSignedOutput,
     MoneroSignedTxSet,
 )
+from multisig_escrow.monero.crypto import crypto_evidence_hash
 from multisig_escrow.store import MemoryStore
 from tests import test_facade_bitcoin as btc
 from tests.test_monero_foundation import (
@@ -150,21 +151,32 @@ class _FakeVerifier:
         self.fee = fee
 
     def verify(self, signed: MoneroSignedTxSet, ring: MoneroRingContext) -> MoneroCryptoEvidence:
+        fee = signed.fee if self.fee is None else self.fee
+        images = tuple(item.key_image for item in signed.key_images)
+        outputs = tuple(
+            MoneroOutputBinding(item.output_key, item.commitment)
+            for item in signed.outputs
+        )
         return MoneroCryptoEvidence(
             self.backend_id,
             self.backend_version,
             signed.txid,
-            signed.fee if self.fee is None else self.fee,
+            fee,
             signed.unlock_time,
-            tuple(item.key_image for item in signed.key_images),
-            tuple(
-                MoneroOutputBinding(item.output_key, item.commitment)
-                for item in signed.outputs
+            images,
+            outputs,
+            True,
+            True,
+            True,
+            crypto_evidence_hash(
+                self.backend_id,
+                self.backend_version,
+                signed.txid,
+                fee,
+                signed.unlock_time,
+                images,
+                outputs,
             ),
-            True,
-            True,
-            True,
-            b"\x01" * 32,
         )
 
 
@@ -261,6 +273,15 @@ class _BadEvidenceVerifier:
             "evidence_hash": b"\x01" * 32,
         }
         values[self.field] = self.value
+        values["evidence_hash"] = crypto_evidence_hash(
+            values["backend_id"],  # type: ignore[arg-type]
+            values["backend_version"],  # type: ignore[arg-type]
+            values["txid"],  # type: ignore[arg-type]
+            values["fee"],  # type: ignore[arg-type]
+            values["unlock_time"],  # type: ignore[arg-type]
+            values["key_images"],  # type: ignore[arg-type]
+            values["outputs"],  # type: ignore[arg-type]
+        )
         return MoneroCryptoEvidence(**values)  # type: ignore[arg-type]
 
 
@@ -378,7 +399,10 @@ def test_monero_crypto_ring_shape_errors() -> None:
 
 def test_monero_built_plan_crypto_known_vector(oxide_binary: str) -> None:
     signed, ring = _vector()
-    terms = _terms(fee_policy=MoneroFeePolicy(0, 3_000_000_000))
+    terms = _terms(
+        amount=3_000_000_000,
+        fee_policy=MoneroFeePolicy(0, 3_000_000_000),
+    )
     verifier = MoneroOxideVerifier(oxide_binary)
     raw_evidence = verifier.verify(signed, ring)
     images = tuple(
@@ -400,7 +424,7 @@ def test_monero_built_plan_crypto_known_vector(oxide_binary: str) -> None:
         outputs=(
             MoneroSignedOutput(
                 terms.seller_payout,
-                terms.amount,
+                terms.amount - signed.fee - 1,
                 raw_evidence.outputs[0].output_key,
                 raw_evidence.outputs[0].commitment,
             ),
@@ -448,6 +472,7 @@ def test_monero_escrow_happy_path(oxide_binary: str) -> None:
             16,
             b"\x33" * 32,
         ),
+        amount=3_000_000_000,
         fee_policy=MoneroFeePolicy(0, 3_000_000_000),
     )
     signed, ring = _vector()
@@ -468,7 +493,7 @@ def test_monero_escrow_happy_path(oxide_binary: str) -> None:
         outputs=(
             MoneroSignedOutput(
                 terms.seller_payout,
-                terms.amount,
+                terms.amount - signed.fee - 1,
                 raw_evidence.outputs[0].output_key,
                 raw_evidence.outputs[0].commitment,
             ),
@@ -482,7 +507,11 @@ def test_monero_escrow_happy_path(oxide_binary: str) -> None:
     )
     store = MemoryStore()
     escrow = MoneroEscrow.create(terms, store=store, clock=btc.ManualClock())
-    escrow.fund(_evidence(), _funding_context(), verifier=_FundingVerifier())
+    escrow.fund(
+        _evidence(amount=terms.amount),
+        _funding_context(),
+        verifier=_FundingVerifier(),
+    )
     params = MoneroReleaseParams(
         images,
         signed.fee,
@@ -498,7 +527,6 @@ def test_monero_escrow_happy_path(oxide_binary: str) -> None:
             SignerId(
                 "buyer" if private is buyer_private else "seller"
             ),
-            "approval",
             private.sign(context.digest()),
             images[0].key_image,
         )
@@ -565,7 +593,11 @@ def test_monero_escrow_adversarial_funding_and_approval(oxide_binary: str) -> No
                 ChainTip(10, b"\x01" * 32, _NOW - timedelta(hours=2)),
             ),
         )
-    escrow.fund(_evidence(), _funding_context(), verifier=_FundingVerifier())
+    escrow.fund(
+        _evidence(amount=terms.amount),
+        _funding_context(),
+        verifier=_FundingVerifier(),
+    )
     escrow.propose_release(
         SignerId("buyer"),
         MoneroReleaseParams(
@@ -582,7 +614,6 @@ def test_monero_escrow_adversarial_funding_and_approval(oxide_binary: str) -> No
         escrow.approve(
             MoneroApproval(
                 SignerId("buyer"),
-                "buyer",
                 b"\x01" * 64,
                 b"\x09" * 32,
             )
@@ -627,7 +658,11 @@ def test_monero_facade_lifecycle_and_errors(oxide_binary: str) -> None:
         escrow.mark_broadcast(object(), *_vector())  # type: ignore[arg-type]
     with pytest.raises(StateError):
         escrow.approve(
-            MoneroApproval(SignerId("buyer"), "buyer", b"\x01" * 64, image.key_image)
+            MoneroApproval(
+                SignerId("buyer"),
+                b"\x01" * 64,
+                image.key_image,
+            )
         )
     with pytest.raises(StateError):
         _signer(terms, SignerId("ghost"))
@@ -688,6 +723,7 @@ def test_monero_refund_module_type_errors() -> None:
         image.key_image,
         1,
         100,
+        SignerId("seller"),
     )
     ack = MoneroRefundAcknowledgement(
         SignerId("seller"),

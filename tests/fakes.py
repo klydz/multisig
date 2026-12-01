@@ -48,7 +48,11 @@ class FakeAsset:
             raise ValidationError("amount high")
 
     def to_canonical(self) -> dict[str, object]:
-        return {"symbol": self.symbol, "decimals": self.decimals}
+        return {
+            "symbol": self.symbol,
+            "decimals": self.decimals,
+            "maximum": self.maximum,
+        }
 
 
 @dataclass(frozen=True)
@@ -125,7 +129,8 @@ def make_terms(
 ) -> EscrowTerms:
     chain = chain or FakeChain()
     asset = asset or FakeAsset()
-    signer_set = signer_set or signers()
+    if signer_set is None:
+        signer_set = signers()
     return EscrowTerms.create(
         escrow_id=escrow_id or EscrowId.generate(),
         chain=chain,
@@ -137,7 +142,7 @@ def make_terms(
         seller_payout=FakePayout(chain, "seller payout"),
         funding_deadline=funding_deadline,
         settlement_deadline=settlement_deadline,
-        confirmation_policy=ConfirmationPolicy.recommended("bitcoin"),
+        confirmation_policy=ConfirmationPolicy.recommended(chain.kind),
         fee_policy=FeePolicy(min_fee=1000, max_fee=20000),
         release_policy=release_policy,
         refund_policy=refund_policy,

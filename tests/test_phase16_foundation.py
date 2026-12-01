@@ -18,7 +18,6 @@ from multisig_escrow import (
     SignerId,
     TermsError,
     TimelockModel,
-    TransitionError,
     ValidationError,
     VerificationCapability,
     VerificationError,
@@ -32,7 +31,7 @@ from multisig_escrow.facade import (
     EvmAdapter,
     _wrapper,
 )
-from multisig_escrow.fsm import Approve, Broadcast, EscrowRecord, Fund, apply
+from multisig_escrow.fsm import EscrowRecord
 from multisig_escrow.fsm.tokens import (
     _issue_approval,
     _issue_broadcast,
@@ -84,7 +83,7 @@ def _manifest(**changes: object) -> AdapterManifest:
         "adapter_version": "3.0",
         "family": ChainFamily.BITCOIN,
         "support_tier": 1,
-        "audit_status": "pre_audit",
+        "audit_status": "reviewed",
         "terms_schema": "terms.v3",
         "payload_schema": "payload.v3",
         "approval_schema": "approval.v3",
@@ -136,22 +135,20 @@ def test_manifest_rejects_bad_conformance() -> None:
         _manifest(residual_risks=())
     with pytest.raises(ValidationError):
         _manifest(residual_risks=(_risk(), _risk()))
-    bad = _manifest(
-        capabilities=_capabilities(
-            funding=VerificationCapability.FULL_OFFLINE,
-            requires_view_key_attestation=True,
-        )
-    )
     with pytest.raises(ValidationError):
-        bad.validate()
-    bad = _manifest(
-        capabilities=_capabilities(
-            settlement=VerificationCapability.FULL_OFFLINE,
-            requires_account_proof=True,
+        _manifest(
+            capabilities=_capabilities(
+                funding=VerificationCapability.FULL_OFFLINE,
+                requires_view_key_attestation=True,
+            )
         )
-    )
     with pytest.raises(ValidationError):
-        bad.validate()
+        _manifest(
+            capabilities=_capabilities(
+                settlement=VerificationCapability.FULL_OFFLINE,
+                requires_account_proof=True,
+            )
+        )
     state_risk = ResidualRiskDeclaration(
         "R9",
         Severity.HIGH,
@@ -160,17 +157,17 @@ def test_manifest_rejects_bad_conformance() -> None:
         "reader",
         "operator",
         ("bitcoin",),
+        requires_chain_state=True,
     )
     bad = _manifest(residual_risks=(state_risk,))
     assert bad.capabilities.funding is VerificationCapability.PARTIAL_OFFLINE
-    full = _manifest(
-        capabilities=_capabilities(
-            funding=VerificationCapability.FULL_OFFLINE,
-        ),
-        residual_risks=(state_risk,),
-    )
     with pytest.raises(ValidationError):
-        full.validate()
+        _manifest(
+            capabilities=_capabilities(
+                funding=VerificationCapability.FULL_OFFLINE,
+            ),
+            residual_risks=(state_risk,),
+        )
 
 
 def test_evidence_context_and_chain_tip() -> None:
@@ -265,47 +262,41 @@ def test_token_binding_fields_and_tamper() -> None:
 
 def test_fsm_rejects_unbound_tokens() -> None:
     draft = EscrowRecord.new(fsm_fakes.base_terms(), fsm_fakes.at(0))
-    funding = _issue_funding(
-        escrow_id=draft.terms.escrow_id,
-        terms_hash=draft.terms_hash,
-        target_hash=b"\x01" * 32,
-        txid=b"\x02" * 32,
-        output_index=0,
-        amount=draft.terms.amount,
-        confirmations=draft.terms.confirmation_policy.funding_confirmations,
-        block_height=1,
-        evidence_hash=b"\x03" * 32,
-    )
-    with pytest.raises(TransitionError):
-        apply(draft, Fund(funding), fsm_fakes.at(1))
-
+    with pytest.raises(VerificationError):
+        _issue_funding(
+            escrow_id=draft.terms.escrow_id,
+            terms_hash=draft.terms_hash,
+            target_hash=b"\x01" * 32,
+            txid=b"\x02" * 32,
+            output_index=0,
+            amount=draft.terms.amount,
+            confirmations=draft.terms.confirmation_policy.funding_confirmations,
+            block_height=1,
+            evidence_hash=b"\x03" * 32,
+        )
     pending = fsm_fakes.pending()
     assert pending.proposal is not None
-    approval = _issue_approval(
-        escrow_id=pending.terms.escrow_id,
-        terms_hash=pending.terms_hash,
-        proposal_id=pending.proposal.proposal_id,
-        signer_id=SignerId("buyer"),
-        payload_hash=pending.proposal.payload_hash,
-        signature_hash=b"\x04" * 32,
-    )
-    with pytest.raises(TransitionError):
-        apply(pending, Approve(approval), fsm_fakes.at(3))
-
+    with pytest.raises(VerificationError):
+        _issue_approval(
+            escrow_id=pending.terms.escrow_id,
+            terms_hash=pending.terms_hash,
+            proposal_id=pending.proposal.proposal_id,
+            signer_id=SignerId("buyer"),
+            payload_hash=pending.proposal.payload_hash,
+            signature_hash=b"\x04" * 32,
+        )
     ready = fsm_fakes.ready()
     assert ready.proposal is not None
     txid = ready.proposal.expected_txid or b"\x05" * 32
-    broadcast = _issue_broadcast(
-        escrow_id=ready.terms.escrow_id,
-        terms_hash=ready.terms_hash,
-        proposal_id=ready.proposal.proposal_id,
-        payload_hash=ready.proposal.payload_hash,
-        txid=txid,
-        raw_tx_hash=b"\x06" * 32,
-    )
-    with pytest.raises(TransitionError):
-        apply(ready, Broadcast(broadcast), fsm_fakes.at(5))
-
+    with pytest.raises(VerificationError):
+        _issue_broadcast(
+            escrow_id=ready.terms.escrow_id,
+            terms_hash=ready.terms_hash,
+            proposal_id=ready.proposal.proposal_id,
+            payload_hash=ready.proposal.payload_hash,
+            txid=txid,
+            raw_tx_hash=b"\x06" * 32,
+        )
 
 def test_context_is_accepted_by_facade() -> None:
     clock, wallet, escrow, store, target, evidence, utxo = btc.setup()

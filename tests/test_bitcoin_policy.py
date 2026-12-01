@@ -17,6 +17,8 @@ from tests.bitcoin_vectors import (
     MAIN_SCRIPT_PUBKEY,
     TEST_ADDRESS,
     TEST_FINGERPRINTS,
+    TEST_NESTED_ADDRESS,
+    TEST_PATHS,
     TEST_XPUBS,
 )
 from tests.test_bitcoin_keys import main_signers
@@ -48,7 +50,7 @@ def test_policy_testnet() -> None:
         for xpub, fingerprint, path in zip(
             TEST_XPUBS,
             TEST_FINGERPRINTS,
-            ("0/0", "0/1", "0/2"),
+            TEST_PATHS,
             strict=True,
         )
     )
@@ -59,12 +61,14 @@ def test_policy_testnet() -> None:
         for xpub, fingerprint, path in zip(
             TEST_XPUBS,
             TEST_FINGERPRINTS,
-            ("0/0", "0/1", "0/2"),
+            TEST_PATHS,
             strict=True,
         )
     )
     policy_signet = BitcoinPolicy(2, signet_signers, BitcoinNetwork.SIGNET)
     assert policy_signet.address() == TEST_ADDRESS
+    nested = BitcoinPolicy(2, signers, BitcoinNetwork.TESTNET, True)
+    assert nested.address() == TEST_NESTED_ADDRESS
 
 
 def test_policy_canonical() -> None:

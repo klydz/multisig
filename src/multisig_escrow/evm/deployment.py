@@ -163,7 +163,7 @@ class SafeDeployment:
         )[12:]
         try:
             checksum = cast(str, to_checksum_address("0x" + raw.hex()))
-        except Exception as exc:
+        except (ValueError, TypeError) as exc:
             raise ValidationError("create2 address") from exc
         return EvmAddress.parse(checksum)
 

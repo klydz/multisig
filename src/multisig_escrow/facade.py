@@ -95,16 +95,16 @@ _BITCOIN_CAPABILITIES = AdapterCapabilities(
 )
 
 _BITCOIN_MANIFEST = AdapterManifest(
-    "bitcoin",
-    "3.0",
-    ChainFamily.BITCOIN,
-    1,
-    "pre_audit",
-    "escrow.terms.bitcoin.v3",
-    "escrow.payload.bitcoin.psbt.v3",
-    "escrow.approval.bitcoin.psbt.v3",
-    _BITCOIN_CAPABILITIES,
-    (
+    adapter_id="bitcoin",
+    adapter_version="3.0",
+    family=ChainFamily.BITCOIN,
+    support_tier=1,
+    audit_status="reviewed",
+    terms_schema="escrow.terms.bitcoin.v3",
+    payload_schema="escrow.payload.bitcoin.psbt.v3",
+    approval_schema="escrow.approval.bitcoin.psbt.v3",
+    capabilities=_BITCOIN_CAPABILITIES,
+    residual_risks=(
         _risk(
             "R8",
             Severity.HIGH,
@@ -159,16 +159,16 @@ _EVM_CAPABILITIES = AdapterCapabilities(
 )
 
 _EVM_MANIFEST = AdapterManifest(
-    "evm",
-    "3.0",
-    ChainFamily.EVM,
-    1,
-    "pre_audit",
-    "escrow.terms.evm.v3",
-    "escrow.payload.evm.safe.v3",
-    "escrow.approval.evm.safe.v3",
-    _EVM_CAPABILITIES,
-    (
+    adapter_id="evm",
+    adapter_version="3.0",
+    family=ChainFamily.EVM,
+    support_tier=1,
+    audit_status="reviewed",
+    terms_schema="escrow.terms.evm.v3",
+    payload_schema="escrow.payload.evm.safe.v3",
+    approval_schema="escrow.approval.evm.safe.v3",
+    capabilities=_EVM_CAPABILITIES,
+    residual_risks=(
         _risk(
             "R4",
             Severity.CRITICAL,
@@ -631,6 +631,8 @@ def _bitcoin_signers(value: object, network: object) -> tuple[Any, ...]:
     from .bitcoin import BitcoinNetwork, BtcSigner
     from .core.roles import Signer
 
+    if not isinstance(network, BitcoinNetwork):
+        raise ValidationError("network")
     if type(value) is not list:
         raise ValidationError("signers")
     out = []
@@ -640,19 +642,22 @@ def _bitcoin_signers(value: object, network: object) -> tuple[Any, ...]:
         if type(key_data) is not dict:
             raise ValidationError("signer key")
         xpub = _state_str(key_data.get("xpub"), "xpub")
-        fingerprint = _state_str(key_data.get("fingerprint"), "fingerprint")
+        fingerprint = _state_hex(key_data.get("fingerprint"), "fingerprint")
         origin = _state_str(key_data.get("origin_path"), "origin")
         derive = _state_str(key_data.get("derive_path"), "derive")
         key_network = key_data.get("network")
         if not isinstance(key_network, str):
             raise ValidationError("signer network")
         signer_id = SignerId(_state_str(data["signer_id"], "signer id"))
+        signer_network = _state_enum(key_network, BitcoinNetwork, "network")
+        if signer_network is not network:
+            raise ValidationError("signer network")
         key = BtcSigner(
             xpub,
-            bytes.fromhex(fingerprint),
+            fingerprint,
             origin,
             derive,
-            _state_enum(key_network, BitcoinNetwork, "network"),
+            signer_network,
             signer_id,
         )
         out.append(Signer(signer_id, _state_enum(data["role"], Role, "role"), key))
@@ -682,7 +687,7 @@ def _bitcoin_policy_signers(value: object) -> tuple[Any, ...]:
         out.append(
             BtcSigner(
                 _state_str(data["xpub"], "xpub"),
-                bytes.fromhex(_state_str(data["fingerprint"], "fingerprint")),
+                _state_hex(data["fingerprint"], "fingerprint"),
                 _state_str(data["origin_path"], "origin"),
                 _state_str(data["derive_path"], "derive"),
                 BitcoinNetwork(_state_str(data["network"], "network")),
@@ -801,7 +806,7 @@ def _bitcoin_terms_from_canonical(value: object) -> EscrowTerms:
     metadata = data["metadata_hash"]
     return EscrowTerms(
         terms_version=TermsVersion(_state_str(data["terms_version"], "version")),
-        escrow_id=EscrowId(bytes.fromhex(_state_str(data["escrow_id"], "escrow id"))),
+        escrow_id=EscrowId(_state_hex(data["escrow_id"], "escrow id")),
         chain=cast(Any, BitcoinChain(network)),
         asset=cast(
             Any,
@@ -898,7 +903,7 @@ def _bitcoin_payload_from_canonical(value: object) -> Any:
         )
         utxos.append(
             BtcUtxo(
-                bytes.fromhex(_state_str(utxo["txid"], "utxo txid")),
+                _state_hex(utxo["txid"], "utxo txid"),
                 _state_int(utxo["output_index"], "utxo index"),
                 _state_int(utxo["amount"], "utxo amount", 1),
                 _state_bytes(utxo["script_pubkey"], "utxo script"),
@@ -909,7 +914,7 @@ def _bitcoin_payload_from_canonical(value: object) -> Any:
             )
         )
     try:
-        tx = Transaction.parse(bytes.fromhex(_state_str(data["tx"], "tx")))
+        tx = Transaction.parse(_state_hex(data["tx"], "tx"))
         psbt = PSBT.from_base64(_state_str(data["psbt"], "psbt"))
     except Exception as exc:
         raise ValidationError("payload parse") from exc
@@ -1105,7 +1110,7 @@ def _evm_terms_from_canonical(value: object) -> EscrowTerms:
     salt = data["deployment_salt"]
     return EscrowTerms(
         terms_version=TermsVersion(_state_str(data["terms_version"], "version")),
-        escrow_id=EscrowId(bytes.fromhex(_state_str(data["escrow_id"], "escrow id"))),
+        escrow_id=EscrowId(_state_hex(data["escrow_id"], "escrow id")),
         chain=cast(Any, chain),
         asset=cast(Any, _evm_asset_from_canonical(data["asset"])),
         amount=_state_int(data["amount"], "amount", 1),
@@ -1189,7 +1194,7 @@ def _evm_payload_from_canonical(value: object) -> Any:
     safe_tx = SafeTx(
         EvmAddress(_state_str(tx_data["to"], "tx to")),
         _state_int(tx_data["value"], "tx value"),
-        bytes.fromhex(_state_str(tx_data["data"], "tx data")),
+        _state_hex(tx_data["data"], "tx data"),
         _state_int(tx_data["operation"], "operation"),
         _state_int(tx_data["safe_tx_gas"], "safe gas"),
         _state_int(tx_data["base_gas"], "base gas"),
@@ -1471,33 +1476,37 @@ class Escrow:
             if not proofs:
                 raise SignatureError("approval signer")
         allowed = {signer_id.value for signer_id in proposal.policy.allowed}
-        existing = {approval.signer_id.value for approval in self._record.approvals}
-        hashes = {approval.signature_hash for approval in self._record.approvals}
-        applied = 0
-        save_payload = getattr(self._store, "save_payload", None)
         for proof in proofs:
             if proof.signer_id.value not in allowed:
                 raise SignatureError("approval signer")
-            if proof.signature_hash in hashes:
-                if callable(save_payload):
-                    save_payload(
-                        self._record.terms.escrow_id,
-                        proof.signature_hash,
-                        signed,
-                    )
-                self._payloads[proof.signature_hash] = signed
-                continue
+        existing = {approval.signer_id.value for approval in self._record.approvals}
+        hashes = {approval.signature_hash for approval in self._record.approvals}
+        accepted = []
+        for proof in proofs:
             if proof.signer_id.value in existing:
                 continue
-            token = _issue_approval(
-                escrow_id=self._record.terms.escrow_id,
-                terms_hash=self._record.terms_hash,
-                proposal_id=proposal.proposal_id,
-                signer_id=proof.signer_id,
-                payload_hash=proposal.payload_hash,
-                signature_hash=proof.signature_hash,
-                terms=self._record.terms,
+            if proof.signature_hash in hashes:
+                continue
+            accepted.append(proof)
+            existing.add(proof.signer_id.value)
+            hashes.add(proof.signature_hash)
+        if not accepted:
+            return self._record
+        tokens = []
+        for proof in accepted:
+            tokens.append(
+                _issue_approval(
+                    escrow_id=self._record.terms.escrow_id,
+                    terms_hash=self._record.terms_hash,
+                    proposal_id=proposal.proposal_id,
+                    signer_id=proof.signer_id,
+                    payload_hash=proposal.payload_hash,
+                    signature_hash=proof.signature_hash,
+                    terms=self._record.terms,
+                )
             )
+        save_payload = getattr(self._store, "save_payload", None)
+        for proof, token in zip(accepted, tokens, strict=True):
             if callable(save_payload):
                 save_payload(
                     self._record.terms.escrow_id,
@@ -1507,13 +1516,8 @@ class Escrow:
             self._apply(Approve(token))
             self._payloads[proof.signature_hash] = signed
             self._approval_tokens[proof.signature_hash] = token
-            existing.add(proof.signer_id.value)
-            hashes.add(proof.signature_hash)
-            applied += 1
             if self._record.status in READY:
                 break
-        if applied == 0:
-            raise SignatureError("approval")
         return self._record
 
     def abandon(self, actor: SignerId) -> EscrowRecord:
@@ -1684,16 +1688,17 @@ class BitcoinAdapter:
             BitcoinPolicy,
             BtcSigner,
             TimelockRefund,
-            escrow_derivation_index,
+            escrow_derivation_path,
         )
 
-        index = escrow_derivation_index(terms.escrow_id)
+        index = escrow_derivation_path(terms.escrow_id)
+        suffix = "/".join(str(item) for item in index)
         signers = []
         for signer in terms.signers:
             if not isinstance(signer.key, BtcSigner):
                 raise TermsError("bitcoin signer")
             base_path = signer.key.derive_path.strip()
-            child_path = str(index) if base_path in ("", "m") else f"{base_path}/{index}"
+            child_path = suffix if base_path in ("", "m") else f"{base_path}/{suffix}"
             signers.append(
                 replace(
                     signer.key,
@@ -2217,12 +2222,13 @@ class EvmAdapter:
             raise FundingError("amount high")
         if evidence.confirmations < target.confirmations:
             raise FundingError("confirmations")
-        if evidence.block_height is not None:
-            if evidence.block_height > context.tip.height:
-                raise FreshnessError("evm height")
-            depth = context.tip.height - evidence.block_height + 1
-            if evidence.confirmations > depth:
-                raise FundingError("evm depth")
+        if evidence.block_height is None:
+            raise FundingError("evm block height")
+        if evidence.block_height > context.tip.height:
+            raise FreshnessError("evm height")
+        depth = context.tip.height - evidence.block_height + 1
+        if evidence.confirmations > depth:
+            raise FundingError("evm depth")
         return _FundingProof(
             target_hash=self._target_hash(target),
             txid=evidence.txid,
@@ -2400,8 +2406,6 @@ class EvmAdapter:
             owner = recover_owner(digest, signature)
             if keys.get(approval.signer_id.value) != owner:
                 raise SignatureError("approval signer")
-        from .evm import EvmAddress
-
         owners = {
             signer.signer_id: signer.key
             for signer in terms.signers
@@ -2442,6 +2446,7 @@ class EvmAdapter:
         context: EvidenceContext | None = None,
     ) -> _BroadcastProof:
         from eth_abi.abi import decode
+        from eth_utils.crypto import keccak
 
         from .evm.verify import EXECUTION_SUCCESS_TOPIC, _outer_data, verify_safe_transfer
 
@@ -2450,6 +2455,11 @@ class EvmAdapter:
         if evidence.payload_hash != digest:
             raise VerificationError("broadcast payload")
         if evidence.raw_tx is not None:
+            if (
+                evidence.raw_tx[0] in (1, 2)
+                or evidence.raw_tx[0] >= 0xC0
+            ) and keccak(evidence.raw_tx) != evidence.txid:
+                raise VerificationError("broadcast txid")
             calldata = _outer_data(evidence.raw_tx, concrete.safe.address)
             required, threshold, arbiter_required, arbiters = _approval_policy(plan, terms)
             from .evm import EvmAddress
@@ -2479,14 +2489,11 @@ class EvmAdapter:
                 raw_tx_hash=hashlib.sha256(evidence.raw_tx).digest(),
                 raw_tx=evidence.raw_tx,
             )
-        if len(log) == 96:
-            if log[:32] != EXECUTION_SUCCESS_TOPIC:
-                raise VerificationError("execution log")
-            payload = log[32:]
-        elif len(log) == 64:
-            payload = log
-        else:
+        if len(log) != 96:
             raise VerificationError("execution log")
+        if log[:32] != EXECUTION_SUCCESS_TOPIC:
+            raise VerificationError("execution log")
+        payload = log[32:]
         try:
             bound, _ = decode(("bytes32", "uint256"), payload)
         except Exception as exc:
@@ -2534,6 +2541,12 @@ class EvmAdapter:
         )
         if verified.policy_quorum is not True:
             raise SettlementError("final quorum")
+        if final.outer_to is None:
+            raise SettlementError("final outer to")
+        if final.outer_to.lower() != concrete.safe.address.value.lower():
+            raise SettlementError("final outer to")
+        if final.outer_value != 0:
+            raise SettlementError("final outer value")
         if verified.safe_tx_hash != final.payload_hash:
             raise SettlementError("final payload")
         txid = verified.safe_tx_hash if final.txid is None else final.txid

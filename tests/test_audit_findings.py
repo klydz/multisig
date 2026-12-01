@@ -92,7 +92,10 @@ def oxide_binary() -> str:
 
 
 def test_monero_final_raw_outputs_are_bound(oxide_binary: str) -> None:
-    terms = _terms(fee_policy=MoneroFeePolicy(0, 3_000_000_000))
+    terms = _terms(
+        amount=3_000_000_000,
+        fee_policy=MoneroFeePolicy(0, 3_000_000_000),
+    )
     signed, ring = _vector()
     verifier = MoneroOxideVerifier(oxide_binary)
     raw_evidence = verifier.verify(signed, ring)
@@ -103,7 +106,7 @@ def test_monero_final_raw_outputs_are_bound(oxide_binary: str) -> None:
     plan = MoneroSettlementPlan(
         b"\x40" * 32,
         (
-            MoneroOutput(terms.seller_payout, terms.amount),
+            MoneroOutput(terms.seller_payout, terms.amount - signed.fee - 1),
             MoneroOutput(change_payout, 1),
         ),
         signed.fee,
@@ -118,7 +121,7 @@ def test_monero_final_raw_outputs_are_bound(oxide_binary: str) -> None:
         outputs=(
             MoneroSignedOutput(
                 terms.seller_payout,
-                terms.amount,
+                terms.amount - signed.fee - 1,
                 raw_evidence.outputs[0].output_key,
                 raw_evidence.outputs[0].commitment,
             ),

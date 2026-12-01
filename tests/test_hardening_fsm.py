@@ -76,6 +76,10 @@ def test_issue_requires_capability_and_valid_fields() -> None:
             confirmations=1,
             block_height=-1,
             evidence_hash=b"\x04" * 32,
+            chain_hash=b"\x10" * 32,
+            adapter_id="test",
+            adapter_version="1",
+            asset_hash=b"\x11" * 32,
         )
     with pytest.raises(ValidationError):
         FundingRecord(
@@ -108,6 +112,10 @@ def test_issue_requires_capability_and_valid_fields() -> None:
         confirmations=1,
         block_height=None,
         evidence_hash=b"\x04" * 32,
+        chain_hash=b"\x10" * 32,
+        adapter_id="test",
+        adapter_version="1",
+        asset_hash=b"\x11" * 32,
     ).block_height is None
 
 

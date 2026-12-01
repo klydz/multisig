@@ -133,7 +133,7 @@ def _int(value: object, field: str, minimum: int = 0, maximum: int = (1 << 63) -
 def _enum(value: object, enum: object, field: str) -> Any:
     try:
         return enum(_text(value, field))  # type: ignore[operator]
-    except Exception as exc:
+    except (ValueError, TypeError) as exc:
         raise ValidationError(field) from exc
 
 
@@ -222,7 +222,7 @@ def _proposal(
         fee=_int(data["fee"], "fee", 0, (1 << 256) - 1),
         payload_hash=_hex(data["payload_hash"], "payload hash"),
         expected_txid=_optional_hex(data["expected_txid"], "expected txid"),
-        maturity_verified=cast(bool, data["maturity_verified"]),
+        maturity_verified=_bool(data["maturity_verified"], "maturity flag"),
         chain_payload=payload,
         policy=policy,
         origin_status=_enum(data["origin_status"], Status, "origin"),
@@ -280,11 +280,12 @@ def _settlement(value: object) -> SettlementRecord | None:
     approvers = data["approver_ids"]
     if not isinstance(approvers, list):
         raise ValidationError("settlement approvers")
+    recovery = _bool(data["policy_recovery"], "policy recovery")
     policy = None
     if data["policy"] is not None:
         policy = _policy(
             data["policy"],
-            "recovery" if _bool(data["policy_recovery"], "policy recovery") else "policy",
+            "recovery" if recovery else "policy",
         )
     origin = data["origin_status"]
     return SettlementRecord(

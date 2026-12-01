@@ -201,8 +201,8 @@ def test_bitcoin_duplicate_and_bad_approval() -> None:
     )
     signed = sign(proposal.plan.psbt_base64, wallet.roots[0])
     escrow.approve(PsbtApproval(signed))
-    with pytest.raises(SignatureError):
-        escrow.approve(PsbtApproval(signed))
+    revision = escrow.record.revision
+    assert escrow.approve(PsbtApproval(signed)).revision == revision
     with pytest.raises((VerificationError, SignatureError)):
         escrow.approve(PsbtApproval("bad"))
     with pytest.raises(StateError):
@@ -382,6 +382,10 @@ def test_ready_proposal_can_be_reset_or_expired() -> None:
     escrow.approve(PsbtApproval(second))
     assert escrow.status is Status.RELEASE_READY
     clock.advance(days=31)
+    with pytest.raises(TransitionError):
+        escrow.expire()
+    escrow.reset(SignerId("buyer"), b"V" * 32)
+    assert escrow.status is Status.FUNDED
     escrow.expire()
     assert escrow.status is Status.EXPIRED
     escrow.propose_refund(SignerId("buyer"), BtcRefundParams((utxo,), 1500))

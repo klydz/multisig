@@ -39,6 +39,7 @@ from multisig_escrow.evm import (
     SafeFundingEvidence,
     verify_safe_transfer,
 )
+from multisig_escrow.evm.verify import EXECUTION_SUCCESS_TOPIC
 from multisig_escrow.facade import BitcoinAdapter, EvmAdapter, _wrapper
 from multisig_escrow.fsm import check
 from multisig_escrow.fsm.events import Cancel
@@ -222,7 +223,7 @@ def test_record_json_round_trip_bitcoin_and_evm() -> None:
         BroadcastEvidence(
             b"\x33" * 32,
             final2.payload_hash,
-            safe_execution_log=final2.payload_hash + b"\x00" * 32,
+            safe_execution_log=EXECUTION_SUCCESS_TOPIC + final2.payload_hash + b"\x00" * 32,
         )
     )
     clock2.advance(hours=1)
@@ -277,7 +278,7 @@ def test_evm_raw_transaction_and_log_rules() -> None:
     clock, ev, store, proposal = evm.ready()
     final = ev.finalize()
     wrapper = _wrapper(ev.record.proposal)
-    log = final.payload_hash + b"\x00" * 32
+    log = EXECUTION_SUCCESS_TOPIC + final.payload_hash + b"\x00" * 32
     with pytest.raises(VerificationError):
         EvmAdapter().verify_broadcast(
             wrapper,
@@ -477,13 +478,15 @@ def test_evm_legacy_raw_transaction_binding() -> None:
             1,
         ]
     )
+    from eth_utils.crypto import keccak
+
     assert EvmAdapter().verify_broadcast(
         wrapper,
         BroadcastEvidence(
-            b"\x33" * 32,
+            keccak(raw),
             final.payload_hash,
             raw_tx=raw,
-            safe_execution_log=final.payload_hash + b"\x00" * 32,
+            safe_execution_log=EXECUTION_SUCCESS_TOPIC + final.payload_hash + b"\x00" * 32,
         ),
         ev.terms,
     )
@@ -494,7 +497,7 @@ def test_evm_legacy_raw_transaction_binding() -> None:
                 b"\x33" * 32,
                 final.payload_hash,
                 raw_tx=_rlp([0, 1, 21_000, b"\x00" * 20, 0, final.calldata, 27, 1, 1]),
-                safe_execution_log=final.payload_hash + b"\x00" * 32,
+                safe_execution_log=EXECUTION_SUCCESS_TOPIC + final.payload_hash + b"\x00" * 32,
             ),
             ev.terms,
         )

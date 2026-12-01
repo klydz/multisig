@@ -19,7 +19,7 @@ wallet files, seed phrases, or multisig secret shares.
 **Distribution:** `multisig`  
 **Python import:** `multisig_escrow`  
 **Documentation:** https://multisig.zip/  
-**Version:** 0.1.3
+**Version:** 0.1.4
 
 ## Install
 
@@ -41,7 +41,7 @@ Only these coins and chains are supported for now.
 
 **EVM:** ETH and allowlisted ERC20 on supported EVM chains with Safe v1.3.0 or v1.4.1. The token address must be present in `EvmChain.token_allowlist`.
 
-**Monero:** XMR with experimental CLSAG 2 of 3 and optional pre signed `unlock_time` refund.
+**Monero:** XMR with CLSAG 2 of 3 and optional pre signed `unlock_time` refund.
 
 Additional coins and chains will be added in future releases.
 
@@ -128,9 +128,7 @@ For security reports, read [SECURITY.md](SECURITY.md) before opening a public is
 
 **R24 remains Critical.** Monero CLSAG, RingCT, multisig, parser behavior,
 wallet interoperability, and the native verifier boundary remain high risk.
-Monero is experimental and must remain testnet and value capped. Use Monero
-with real funds only after completing the operator checklist and explicitly
-accepting R24.
+Complete the operator checklist before using Monero with real funds.
 
 Read [SECURITY.md](SECURITY.md) before deploying.
 

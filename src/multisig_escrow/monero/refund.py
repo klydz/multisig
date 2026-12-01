@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from ..core.codec import canonical_json
 from ..core.errors import DependencyError, SignatureError, ValidationError
-from ..core.ids import EscrowId
+from ..core.ids import EscrowId, SignerId
 from ..core.validation import require_hash, require_int, require_str
 from .addresses import MoneroChain
 from .keys import MoneroApprovalKey
@@ -24,6 +24,7 @@ class MoneroRefundAcknowledgementContext:
     key_image: bytes
     fee: int
     unlock_time: int
+    seller_id: SignerId
     adapter_id: str = "monero"
     adapter_version: str = "3.0"
 
@@ -32,6 +33,8 @@ class MoneroRefundAcknowledgementContext:
             raise ValidationError("refund chain")
         if not isinstance(self.escrow_id, EscrowId):
             raise ValidationError("refund escrow")
+        if not isinstance(self.seller_id, SignerId):
+            raise ValidationError("refund seller")
         object.__setattr__(self, "terms_hash", require_hash(self.terms_hash, "terms hash"))
         object.__setattr__(self, "refund_hash", require_hash(self.refund_hash, "refund hash"))
         key_image = require_hash(self.key_image, "key image")
@@ -71,6 +74,7 @@ class MoneroRefundAcknowledgementContext:
             "key_image": self.key_image.hex(),
             "fee": self.fee,
             "unlock_time": self.unlock_time,
+            "seller_id": self.seller_id.value,
         }
 
     def message(self) -> bytes:
@@ -91,7 +95,7 @@ def verify_refund_acknowledgement(
         raise ValidationError("refund key")
     if not isinstance(context, MoneroRefundAcknowledgementContext):
         raise ValidationError("refund context")
-    if acknowledgement.seller_id is None:
+    if acknowledgement.seller_id != context.seller_id:
         raise SignatureError("refund seller")
     if acknowledgement.key_image != context.key_image:
         raise SignatureError("refund key image")

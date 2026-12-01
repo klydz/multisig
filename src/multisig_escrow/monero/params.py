@@ -10,7 +10,7 @@ from .settlement import MoneroOutputBinding
 
 
 @dataclass(frozen=True, slots=True)
-class MoneroReleaseParams:
+class _MoneroParams:
     key_images: tuple[MoneroKeyImage, ...]
     fee: int
     ring_context_hash: bytes
@@ -23,19 +23,16 @@ class MoneroReleaseParams:
 
 
 @dataclass(frozen=True, slots=True)
-class MoneroRefundParams:
-    key_images: tuple[MoneroKeyImage, ...]
-    fee: int
-    ring_context_hash: bytes
-    unsigned_tx_set_hash: bytes
-    change: int = 0
-    output_bindings: tuple[MoneroOutputBinding, ...] = ()
-
-    def __post_init__(self) -> None:
-        _validate(self)
+class MoneroReleaseParams(_MoneroParams):
+    pass
 
 
-def _validate(value: MoneroReleaseParams | MoneroRefundParams) -> None:
+@dataclass(frozen=True, slots=True)
+class MoneroRefundParams(_MoneroParams):
+    pass
+
+
+def _validate(value: _MoneroParams) -> None:
     raw = require_sequence(value.key_images, "key images", 1, 16)
     if any(not isinstance(item, MoneroKeyImage) for item in raw):
         raise ValidationError("key image")
@@ -66,11 +63,15 @@ def _validate(value: MoneroReleaseParams | MoneroRefundParams) -> None:
     raw_bindings = require_sequence(value.output_bindings, "output bindings", 0, 4)
     if any(not isinstance(item, MoneroOutputBinding) for item in raw_bindings):
         raise ValidationError("output binding")
-    object.__setattr__(
-        value,
-        "output_bindings",
-        cast(tuple[MoneroOutputBinding, ...], raw_bindings),
-    )
+    bindings = cast(tuple[MoneroOutputBinding, ...], raw_bindings)
+    if bindings:
+        expected = 2 if value.change else 1
+        if len(bindings) != expected:
+            raise ValidationError("output binding count")
+        pairs = {(item.output_key, item.commitment) for item in bindings}
+        if len(pairs) != len(bindings):
+            raise ValidationError("output binding duplicate")
+    object.__setattr__(value, "output_bindings", bindings)
 
 
 __all__ = ["MoneroRefundParams", "MoneroReleaseParams"]

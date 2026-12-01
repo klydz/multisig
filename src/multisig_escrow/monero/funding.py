@@ -123,8 +123,13 @@ class MoneroFundingEvidence:
         if self.mode is MoneroFundingMode.TRANSACTION_PROOF:
             if proof is None:
                 raise ValidationError("funding proof")
-        elif attestation is None:
-            raise ValidationError("funding attestation")
+            if attestation is not None:
+                raise ValidationError("funding attestation")
+        else:
+            if attestation is None:
+                raise ValidationError("funding attestation")
+            if proof is not None:
+                raise ValidationError("funding proof")
         object.__setattr__(self, "proof", proof)
         object.__setattr__(self, "attestation", attestation)
 

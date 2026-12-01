@@ -89,11 +89,12 @@ class MemoryStore:
         if not isinstance(escrow_id, EscrowId):
             raise ValidationError("escrow id")
         require_hash(signature_hash, "signature hash")
+        key = (escrow_id.value, signature_hash)
         with self._lock:
-            payload = self._payloads.get((escrow_id.value, signature_hash))
-        if payload is None:
-            raise StoreNotFoundError("payload missing")
-        return payload
+            try:
+                return self._payloads[key]
+            except KeyError:
+                raise StoreNotFoundError("payload missing") from None
 
     def clear(self) -> None:
         with self._lock:

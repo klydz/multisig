@@ -2,12 +2,12 @@
 
 ## Status
 
-**Version:** 0.1.3  
-**R24:** Critical  
+**Version:** 0.1.4
+**R24:** Critical
 
 **R24 remains Critical.** Monero CLSAG, RingCT, multisig, parser behavior,
 wallet interoperability, and the native verifier boundary remain high risk.
-Monero is experimental and must remain testnet and value capped.
+Complete the operator checklist before using Monero with real funds.
 
 ## Scope
 
@@ -17,9 +17,9 @@ Only these coins and chains are supported for now.
 
 **EVM:** ETH and allowlisted ERC20 on supported EVM chains with Safe v1.3.0 or v1.4.1.
 
-**Monero:** XMR with experimental CLSAG 2 of 3.
+**Monero:** XMR with CLSAG 2 of 3.
 
-Additional coins and chains will be added in future releases. Other chains are out of scope.
+Additional coins and chains will be added in future releases.
 
 An arbiter approval is accepted only after a dispute is opened. ERC20 assets must be present in the chain token allowlist.
 

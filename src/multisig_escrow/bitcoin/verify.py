@@ -3,12 +3,24 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from ..core.errors import DependencyError, SignatureError, TimelockError, VerificationError
+from ..core.errors import (
+    DependencyError,
+    SignatureError,
+    TimelockError,
+    ValidationError,
+    VerificationError,
+)
 from ..core.ids import SignerId
 from ..core.terms import FeePolicy
 from ..fsm.states import SettlementAction, SettlementPath
 from .policy import BitcoinPolicy
-from .timelock import TimelockMaturity, TimelockRefund
+from .timelock import (
+    TimelockMaturity,
+    TimelockRefund,
+)
+from .timelock import _multisig as _encode_multisig
+from .timelock import _push_bytes as _encode_push_bytes
+from .timelock import _push_int as _encode_push_int
 
 if TYPE_CHECKING:
     from .psbt import BitcoinSettlementPlan
@@ -127,29 +139,24 @@ def _check_signature(public_key: bytes, signature: bytes, digest: bytes) -> None
 
 
 def _push_int(value: int) -> bytes:
-    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 0xFFFF:
-        raise VerificationError("script number")
-    if value == 0:
-        return b"\x00"
-    if value <= 16:
-        return bytes([0x50 + value])
-    raw = value.to_bytes((value.bit_length() + 7) // 8, "little")
-    if raw[-1] & 0x80:
-        raw += b"\x00"
-    return bytes([len(raw)]) + raw
+    try:
+        return _encode_push_int(value)
+    except ValidationError as exc:
+        raise VerificationError("script number") from exc
 
 
 def _push_bytes(value: bytes) -> bytes:
-    if not isinstance(value, bytes) or not 1 <= len(value) <= 75:
-        raise VerificationError("push")
-    return bytes([len(value)]) + value
+    try:
+        return _encode_push_bytes(value)
+    except ValidationError as exc:
+        raise VerificationError("push") from exc
 
 
 def _multisig(threshold: int, keys: list[bytes]) -> bytes:
-    raw = bytes([0x50 + threshold])
-    raw += b"".join(_push_bytes(key) for key in keys)
-    raw += bytes([0x50 + len(keys), 0xAE])
-    return raw
+    try:
+        return _encode_multisig(threshold, tuple(keys))
+    except ValidationError as exc:
+        raise VerificationError("script") from exc
 
 
 def _timelock_key(policy: BitcoinPolicy) -> bytes:
@@ -204,19 +211,22 @@ def reconstruct_witness_script(policy: BitcoinPolicy) -> bytes:
     if not 1 <= threshold <= len(keys):
         raise VerificationError("threshold")
     keys.sort()
-    raw = _multisig(threshold, keys)
-    if policy.timelock is None:
-        return raw
-    refund, sequence = _timelock_policy(policy)
-    return (
-        b"\x63"
-        + raw
-        + b"\x67"
-        + _push_int(sequence)
-        + b"\xb2\x75"
-        + _push_bytes(refund)
-        + b"\xac\x68"
-    )
+    try:
+        raw = _encode_multisig(threshold, tuple(keys))
+        if policy.timelock is None:
+            return raw
+        refund, sequence = _timelock_policy(policy)
+        return (
+            b"\x63"
+            + raw
+            + b"\x67"
+            + _encode_push_int(sequence)
+            + b"\xb2\x75"
+            + _encode_push_bytes(refund)
+            + b"\xac\x68"
+        )
+    except ValidationError as exc:
+        raise VerificationError("script") from exc
 
 
 def reconstruct_redeem_script(policy: BitcoinPolicy) -> bytes | None:
@@ -579,6 +589,17 @@ def _policy_quorum(
     return quorum, tuple(sorted(approvers, key=lambda item: item.value))
 
 
+def _parse_psbt(psbt_base64: str) -> PSBT:
+    if type(psbt_base64) is not str:
+        raise VerificationError("psbt input")
+    if len(psbt_base64) > _MAX_PSBT:
+        raise VerificationError("psbt size")
+    try:
+        return PSBT.from_base64(psbt_base64)
+    except Exception as exc:
+        raise VerificationError("psbt parse") from exc
+
+
 def verify_psbt(
     psbt_base64: str,
     plan: BitcoinSettlementPlan,
@@ -588,14 +609,25 @@ def verify_psbt(
     arbiter_required: bool = False,
     arbiter_ids: frozenset[SignerId] = frozenset(),
 ) -> PsbtVerification:
-    if type(psbt_base64) is not str:
-        raise VerificationError("psbt input")
-    if len(psbt_base64) > _MAX_PSBT:
-        raise VerificationError("psbt size")
-    try:
-        psbt = PSBT.from_base64(psbt_base64)
-    except Exception as exc:
-        raise VerificationError("psbt parse") from exc
+    return _verify_psbt(
+        _parse_psbt(psbt_base64),
+        plan,
+        required_approvers=required_approvers,
+        approver_threshold=approver_threshold,
+        arbiter_required=arbiter_required,
+        arbiter_ids=arbiter_ids,
+    )
+
+
+def _verify_psbt(
+    psbt: PSBT,
+    plan: BitcoinSettlementPlan,
+    *,
+    required_approvers: frozenset[SignerId] | None = None,
+    approver_threshold: int | None = None,
+    arbiter_required: bool = False,
+    arbiter_ids: frozenset[SignerId] = frozenset(),
+) -> PsbtVerification:
     _check_metadata(psbt, plan)
     if required_approvers is None and plan.required_approvers is not None:
         required_approvers = plan.required_approvers
@@ -681,8 +713,9 @@ def combine_psbts(
         raise VerificationError("psbt count")
     parsed: list[PSBT] = []
     for value in psbts:
-        verify_psbt(value, plan)
-        parsed.append(PSBT.from_base64(value))
+        item = _parse_psbt(value)
+        _verify_psbt(item, plan)
+        parsed.append(item)
     base = sorted(parsed, key=lambda item: cast(bytes, item.serialize()))[0]
     merged: list[dict[bytes, bytes]] = [dict() for _ in plan.utxos]
     for item in parsed:

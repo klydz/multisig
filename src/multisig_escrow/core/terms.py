@@ -53,6 +53,7 @@ class FeePolicy:
             maximum_rate = require_int(self.max_fee_rate_sat_vb, "max rate", 0, MAX_UINT256)
             if maximum_rate < minimum_rate:
                 raise ValidationError("rate order")
+            object.__setattr__(self, "max_fee_rate_sat_vb", maximum_rate)
         object.__setattr__(self, "min_fee", minimum)
         object.__setattr__(self, "max_fee", maximum)
         object.__setattr__(self, "min_fee_rate_sat_vb", minimum_rate)
@@ -277,11 +278,12 @@ class EscrowTerms:
         _protocol(payout, field, "chain", "display", "validate", "to_canonical")
         try:
             payout.validate()
-        except ValidationError:
-            raise
         except Exception as exc:
             raise TermsError(f"{field} validate") from exc
-        display = payout.display()
+        try:
+            display = payout.display()
+        except Exception as exc:
+            raise TermsError(f"{field} display") from exc
         require_str(display, f"{field} display", 1, 256)
         _canonical(payout, field)
 
