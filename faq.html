@@ -1627,7 +1627,7 @@ trusted channel.</p>
 <ul>
 <li>Bitcoin</li>
 <li>EVM Safe accounts with ETH and allowlisted ERC20</li>
-<li>Monero with experimental CLSAG 2 of 3</li>
+<li>Monero with CLSAG 2 of 3</li>
 </ul>
 <p>Additional coins and chains will be added in future releases.</p>
 <h2 id="will-more-chains-be-added">Will more chains be added?<a class="headerlink" href="#will-more-chains-be-added" title="Link to this section">&para;</a></h2>
@@ -1687,8 +1687,8 @@ range proof checks require a native cryptographic backend.</p>
 signer can display and sign. Verify the destination, amount, fee, network, asset,
 change, nonce, and timelock on the device.</p>
 <h2 id="does-it-support-taproot">Does it support Taproot?<a class="headerlink" href="#does-it-support-taproot" title="Link to this section">&para;</a></h2>
-<p>No. Bitcoin support is P2WSH <code>sortedmulti</code> with optional P2SH P2WSH wrapping and
-an optional CSV refund branch. Taproot escrow is not supported in 0.1.2.</p>
+<p>Bitcoin flows use P2WSH <code>sortedmulti</code> with optional P2SH P2WSH wrapping and an
+optional CSV refund branch.</p>
 <h2 id="does-it-support-erc20">Does it support ERC20?<a class="headerlink" href="#does-it-support-erc20" title="Link to this section">&para;</a></h2>
 <p>Yes, for allowlisted ERC20 tokens on supported EVM chains. The application is
 responsible for the token allowlist. Verify the token contract, decimals, and

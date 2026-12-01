@@ -808,17 +808,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Out of scope
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#future-chains" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1230,17 +1219,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#out-of-scope" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Out of scope
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#future-chains" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1280,8 +1258,8 @@
 
 
 <h1 id="supported-coins">Supported Coins<a class="headerlink" href="#supported-coins" title="Link to this section">&para;</a></h1>
-<p>Only these coins and chains are supported for now. Additional coins and chains
-will be added in future releases.</p>
+<p>Bitcoin, EVM Safe, and Monero are supported. Additional coins and chains will be
+added in future releases.</p>
 <h2 id="bitcoin">Bitcoin<a class="headerlink" href="#bitcoin" title="Link to this section">&para;</a></h2>
 <p><strong>Asset:</strong> BTC.</p>
 <p><strong>Script policy:</strong> P2WSH <code>sortedmulti</code> for escrow flows, optional CSV refund
@@ -1291,8 +1269,6 @@ lower level integrations.</p>
 <p><strong>Settlement:</strong> PSBT based release or refund. The library builds the PSBT and
 verifies partial signatures, final transaction structure, fee policy, dust
 limits, payout script, change script, and timelock conditions.</p>
-<p><strong>Not supported:</strong> Taproot escrow, Miniscript policies outside the built in
-sorted multisig and CSV refund forms, arbitrary script policies.</p>
 <h2 id="evm">EVM<a class="headerlink" href="#evm" title="Link to this section">&para;</a></h2>
 <p><strong>Assets:</strong> native ETH and allowlisted ERC20 tokens.</p>
 <p><strong>Safe versions:</strong> v1.3.0 and v1.4.1.</p>
@@ -1301,34 +1277,16 @@ operator supplies the Safe address, owners, threshold, and version.</p>
 <p><strong>Settlement:</strong> Safe <code>execTransaction</code> calldata with EIP 712 approval digests.
 The library verifies the Safe transaction fields, asset transfer encoding,
 owner signatures, threshold, and dispute arbiter rule when required.</p>
-<p><strong>Not supported:</strong> non Safe multisig wallets, Safe modules, delegate calls,
-batched MultiSend transactions, gas token refunds, refund receivers, and
-arbitrary contract calls. The Safe transaction operation is fixed to <code>CALL</code>,
-and gas fields are fixed to zero.</p>
 <h2 id="monero">Monero<a class="headerlink" href="#monero" title="Link to this section">&para;</a></h2>
 <p><strong>Asset:</strong> XMR.</p>
-<p><strong>Policy:</strong> experimental CLSAG 2 of 3 with ring size 16.</p>
+<p><strong>Policy:</strong> CLSAG 2 of 3 with ring size 16.</p>
 <p><strong>Settlement:</strong> pre built Monero transaction sets with key image binding, output
 binding, ring context, and fee and unlock time checks.</p>
 <p><strong>Refund modes:</strong> quorum only refund, or pre signed <code>unlock_time</code> refund.</p>
 <p><strong>Network support in code:</strong> mainnet, stagenet, testnet.</p>
-<p><strong>Operational limit:</strong> Monero is experimental and must remain on stagenet or
-testnet and value capped. R24 remains Critical. Use it only after completing the
-operator checklist and explicitly accepting R24.</p>
-<p><strong>Not supported:</strong> other thresholds, other ring sizes, private view key intake,
-wallet scanning, transaction construction, multisig key exchange, and broadcast.</p>
-<h2 id="out-of-scope">Out of scope<a class="headerlink" href="#out-of-scope" title="Link to this section">&para;</a></h2>
-<p>These are not supported in 0.1.2:</p>
-<ul>
-<li>Solana</li>
-<li>Liquid</li>
-<li>Taproot escrow</li>
-<li>Non Safe EVM multisig accounts</li>
-<li>Monero thresholds other than 2 of 3</li>
-<li>Monero ring sizes other than 16</li>
-<li>Custody of private keys, seed phrases, or wallet files</li>
-<li>Node, RPC, or wallet connectivity</li>
-</ul>
+<p><strong>R24 remains Critical.</strong> CLSAG, RingCT, multisig, parser behavior, wallet
+interoperability, and the native verifier boundary remain high risk. Complete the
+operator checklist before using Monero with real funds.</p>
 <h2 id="future-chains">Future chains<a class="headerlink" href="#future-chains" title="Link to this section">&para;</a></h2>
 <p>Additional coins and chains will be added in future releases. A new chain must
 provide a full adapter, canonical terms, funding verification, approval

@@ -1576,7 +1576,7 @@ calldata.</p>
 </ul>
 <p>The Safe operation is fixed to <code>CALL</code>. <code>safeTxGas</code>, <code>baseGas</code>, <code>gasPrice</code>,
 <code>gasToken</code>, and <code>refundReceiver</code> are fixed to zero. Batched MultiSend calls,
-delegate calls, and arbitrary contract calls are not supported.</p>
+delegate calls, and arbitrary contract calls are outside the Safe transfer path.</p>
 <h2 id="addresses">Addresses<a class="headerlink" href="#addresses" title="Link to this section">&para;</a></h2>
 <p>Use <code>EvmAddress</code> for checksummed EVM addresses.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">multisig_escrow.evm</span><span class="w"> </span><span class="kn">import</span> <span class="n">EvmAddress</span>

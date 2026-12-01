@@ -1478,12 +1478,9 @@
 
 
 <h1 id="monero">Monero<a class="headerlink" href="#monero" title="Link to this section">&para;</a></h1>
-<p>Monero support is experimental. <strong>R24 remains Critical.</strong> CLSAG, RingCT,
-multisig, parser behavior, wallet interoperability, and the native verifier
-boundary remain high risk.</p>
-<p>Monero must remain testnet and value capped. Use it with real funds only after
-completing the <a href="operator_checklist.html">Operator Checklist</a> and explicitly
-accepting R24.</p>
+<p><strong>R24 remains Critical.</strong> CLSAG, RingCT, multisig, parser behavior, wallet
+interoperability, and the native verifier boundary remain high risk. Complete the
+<a href="operator_checklist.html">Operator Checklist</a> before using Monero with real funds.</p>
 <h2 id="scope">Scope<a class="headerlink" href="#scope" title="Link to this section">&para;</a></h2>
 <ul>
 <li>CLSAG 2 of 3</li>
@@ -1493,17 +1490,6 @@ accepting R24.</p>
 <li>Quorum only refund, or pre signed <code>unlock_time</code> refund</li>
 <li>Caller supplied transaction sets and ring context</li>
 <li>External funding verifier, settlement verifier, and native crypto verifier</li>
-</ul>
-<p>Not supported:</p>
-<ul>
-<li>Thresholds other than 2 of 3</li>
-<li>Ring sizes other than 16</li>
-<li>Private view key intake</li>
-<li>Wallet scanning</li>
-<li>Transaction construction</li>
-<li>Multisig key exchange</li>
-<li>Broadcast</li>
-<li>Mainnet production use before R24 is closed</li>
 </ul>
 <h2 id="required-components">Required components<a class="headerlink" href="#required-components" title="Link to this section">&para;</a></h2>
 <p>Monero flows require three external components.</p>
