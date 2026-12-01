@@ -301,6 +301,8 @@ def test_monero_funding_and_settlement_types() -> None:
     signed = MoneroSignedTxSet(b"\x08" * 16, b"\x09" * 32, (image,), 100, 1)
     final = MoneroFinalizedSettlement(signed, b"\x09" * 32, (image,), 1, 100)
     assert final.to_canonical()["txid"] == "09" * 32
+    with pytest.raises(ValidationError):
+        MoneroFinalizedSettlement(signed, b"\x09" * 32, (image, image), 1, 100)
     ack = MoneroRefundAcknowledgement(
         SignerId("seller"),
         b"\x0a" * 32,

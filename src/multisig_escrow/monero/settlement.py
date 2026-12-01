@@ -258,9 +258,11 @@ class MoneroFinalizedSettlement:
         if any(not isinstance(item, MoneroKeyImage) for item in raw_images):
             raise ValidationError("key image")
         images = cast(tuple[MoneroKeyImage, ...], raw_images)
-        if {item.key_image for item in images} != {
+        expected_images = sorted(
             item.key_image for item in self.signed_tx_set.key_images
-        }:
+        )
+        actual_images = sorted(item.key_image for item in images)
+        if len(actual_images) != len(expected_images) or actual_images != expected_images:
             raise ValidationError("final key image")
         object.__setattr__(self, "key_images", images)
         object.__setattr__(

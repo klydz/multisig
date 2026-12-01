@@ -23,7 +23,7 @@ def test_top_level_import_without_optional_dependencies() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "0.1.5"
+    assert result.stdout.strip() == "0.1.6"
 
 
 def test_top_level_has_no_optional_imports() -> None:
@@ -45,7 +45,7 @@ def test_top_level_has_no_optional_imports() -> None:
     )
     assert result.returncode == 0, result.stderr
     lines = result.stdout.strip().splitlines()
-    assert lines[0] == "0.1.5"
+    assert lines[0] == "0.1.6"
     assert lines[1:] == []
 
 

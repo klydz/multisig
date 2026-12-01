@@ -2,7 +2,7 @@
 
 ## Status
 
-**Version:** 0.1.5
+**Version:** 0.1.6
 **R24:** Critical
 
 **R24 remains Critical.** Monero CLSAG, RingCT, multisig, parser behavior,
